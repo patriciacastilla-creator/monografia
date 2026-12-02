@@ -308,6 +308,18 @@ drop policy if exists propuestas_alumno_editar on propuestas_pi;
 create policy propuestas_alumno_editar on propuestas_pi for update to authenticated
   using (alumno_id = mi_alumno()) with check (alumno_id = mi_alumno());
 
+-- Permisos de tabla para quien inició sesión. Lo que ve cada uno lo
+-- deciden las reglas de arriba. Quien no inició sesión (anon) no ve nada.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  docentes, alumnos, alumnos_privado, encuentros, estimaciones, reflexiones, propuestas_pi
+  to authenticated;
+grant select on tipos_encuentro, criterios, niveles_criterio to authenticated;
+revoke all on
+  docentes, tipos_encuentro, criterios, niveles_criterio, alumnos, alumnos_privado,
+  encuentros, estimaciones, reflexiones, propuestas_pi
+  from anon;
+
 -- ---------------------------------------------------------------------
 -- 5. Datos de referencia
 -- ---------------------------------------------------------------------
@@ -374,6 +386,8 @@ join alumnos a on a.id = e.alumno_id
 join tipos_encuentro t on t.codigo = e.tipo
 join criterios c on c.codigo = es.criterio
 order by a.codigo, e.fecha, es.criterio;
+grant select on evolucion_criterios to authenticated;
+revoke all on evolucion_criterios from anon;
 
 -- ---------------------------------------------------------------------
 -- 7. COORDINACIÓN: reemplazá el correo y el nombre y ejecutá esta línea.
