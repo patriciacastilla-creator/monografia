@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Registro de supervisión · Monografía IB</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="sLoad" class="screen center"><div class="gate"><h1>Monografía IB</h1><div class="dial"></div><p id="loadMsg" class="note">Conectando…</p></div></div>
+
+<div id="sLogin" class="screen center" hidden>
+  <form class="gate" id="fLogin" autocomplete="on">
+    <h1>Monografía IB</h1><div class="dial"></div>
+    <p class="note" id="loginIntro">Entrá con el correo del colegio. Si es tu primera vez, creá tu cuenta con el mismo correo que te registró tu docente.</p>
+    <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" required>
+    <label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password" minlength="8" required>
+    <p class="err" id="eLogin"></p>
+    <button class="btn pri" style="width:100%" id="bLogin">Entrar</button>
+    <div class="row-links"><button type="button" class="link" id="bSignup">Crear cuenta</button><button type="button" class="link" id="bForgot">Olvidé mi contraseña</button></div>
+  </form>
+</div>
+
+<div id="sNewPass" class="screen center" hidden>
+  <form class="gate" id="fNewPass">
+    <h1>Nueva contraseña</h1><div class="dial"></div>
+    <label for="np1">Contraseña nueva (mínimo 8 caracteres)</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required>
+    <p class="err" id="eNewPass"></p>
+    <button class="btn pri" style="width:100%">Guardar</button>
+  </form>
+</div>
+
+<div id="sApp" class="screen" hidden>
+  <header class="bar">
+    <div><h1 id="appTitle">Monografía IB</h1><div class="meta" id="meta"></div></div>
+    <div class="who"><span class="chip" id="roleChip"></span><button class="btn sm" id="bLogout" type="button">Salir</button></div>
+  </header>
+  <div id="app"></div>
+</div>
+
+<div class="ov" id="ov" hidden><form class="panel" id="panel" autocomplete="off"></form></div>
+<div class="dlg" id="dlg" hidden><div class="box"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

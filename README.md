@@ -1,0 +1,123 @@
+# Registro de supervisión de Monografías IB (Informática)
+
+Aplicación web para acompañar las Monografías del IB (primera evaluación 2027), con dos roles:
+
+| Rol | Qué puede hacer |
+| --- | --- |
+| **Docente** | Registrar alumnos, encuentros, sugerencias, material entregado, qué se pidió en cada encuentro y la estimación de los criterios A a E en cada encuentro (con historial). Ver las reflexiones y la propuesta de pregunta de cada alumno. Generar un informe para el alumno. |
+| **Estudiante** | Ver su avance en los seis encuentros, qué traer al próximo, la evolución de sus criterios con el descriptor de su nivel y qué le falta para subir, y las sugerencias recibidas. Escribir su espacio de reflexión. Completar el formulario “Del área a la pregunta”. Nunca ve el semáforo ni las notas privadas de la docente. |
+
+La página se publica gratis con **GitHub Pages** y los datos se guardan en **Supabase**, una base de datos relacional **PostgreSQL** con inicio de sesión.
+
+## Archivos
+
+| Archivo | Para qué sirve |
+| --- | --- |
+| `index.html` | La página |
+| `styles.css` | El diseño |
+| `app.js` | La lógica de la aplicación (roles, formularios, informe) |
+| `config.js` | La dirección y la clave pública de tu proyecto de Supabase |
+| `supabase/schema.sql` | Las tablas, las reglas de acceso y los datos de referencia |
+
+## Modelo de datos
+
+```mermaid
+erDiagram
+    alumnos ||--o| alumnos_privado : "datos privados"
+    alumnos ||--o{ encuentros : tiene
+    alumnos ||--o{ reflexiones : escribe
+    alumnos ||--o| propuestas_pi : completa
+    encuentros ||--o{ estimaciones : "estima criterios"
+    tipos_encuentro ||--o{ encuentros : clasifica
+    criterios ||--o{ estimaciones : "se evalúa en"
+    criterios ||--o{ niveles_criterio : "tiene bandas"
+```
+
+- `alumnos`: correo (con el que inicia sesión), código, nombre, tema y pregunta.
+- `alumnos_privado`: semáforo y notas privadas. Solo la docente la ve.
+- `encuentros`: cada consulta o sesión de reflexión, con lo que se pidió (`pedidos`) y si se registró en el formulario del IB.
+- `estimaciones`: una fila por criterio en cada encuentro. Así queda el historial (por ejemplo, el criterio A pasa de 0 a 2).
+- `reflexiones` y `propuestas_pi`: lo que escribe el alumno.
+- `tipos_encuentro`, `criterios`, `niveles_criterio`: datos fijos de la guía del IB.
+- `docentes_autorizados`: los correos con rol docente.
+
+## Instalación paso a paso
+
+### 1. Crear el proyecto en Supabase
+1. Entrá a [supabase.com](https://supabase.com) y creá una cuenta.
+2. Tocá **New project**. Poné un nombre (por ejemplo, `monografia`), una contraseña para la base de datos (guardala) y elegí la región más cercana (South America, São Paulo).
+3. Esperá un par de minutos a que el proyecto esté listo.
+
+### 2. Crear las tablas
+1. En el menú de la izquierda, abrí **SQL Editor** → **New query**.
+2. Copiá todo el contenido de `supabase/schema.sql`, pegalo y tocá **Run**.
+3. Al final del archivo hay una línea comentada. En una consulta nueva, ejecutá tu correo de docente:
+   ```sql
+   insert into docentes_autorizados (email) values ('tu.correo@colegio.edu.ar');
+   ```
+
+### 3. Configurar el inicio de sesión
+1. **Authentication → Sign In / Providers → Email**: dejá activado el proveedor Email y **dejá activado “Confirm email”**. Es importante: así nadie puede crear una cuenta con el correo de otra persona.
+2. **Authentication → URL Configuration**:
+   - **Site URL**: `https://patriciacastilla-creator.github.io/monografia/`
+   - **Redirect URLs**: agregá la misma dirección.
+
+### 4. Conectar la página con Supabase
+1. En **Project Settings → API**, copiá **Project URL** y la clave **anon public**.
+2. Editá `config.js` en GitHub (ícono del lápiz) y pegá los dos valores. La clave *anon* es pública por diseño: los datos están protegidos por las reglas de acceso por fila del esquema.
+3. **Nunca** pegues la clave `service_role` en el repositorio.
+
+### 5. Publicar con GitHub Pages
+1. En el repositorio, **Settings → Pages**.
+2. En **Source** elegí **Deploy from a branch**, rama `main`, carpeta `/ (root)`, y guardá.
+3. En uno o dos minutos la página queda en `https://patriciacastilla-creator.github.io/monografia/`.
+
+### 6. Primer ingreso de la docente
+1. Abrí la página, escribí tu correo y una contraseña de 8 caracteres o más, y tocá **Crear cuenta**.
+2. Confirmá el correo que te llega y entrá con **Entrar**. Vas a ver el rol **Docente**.
+
+## Dar de alta a los alumnos
+
+1. Como docente, tocá **+ Alumno** y cargá el **correo del alumno**, su código y, si querés, tema y pregunta.
+2. El alumno abre la página, escribe **ese mismo correo**, elige una contraseña y toca **Crear cuenta**. Confirma el correo y entra: verá el rol **Estudiante**.
+3. Si alguien entra con un correo que no está cargado, la página le avisa que su cuenta no está habilitada.
+
+**Sobre los correos de confirmación:** el servicio de correo incluido en Supabase envía muy pocos correos por hora y está pensado para pruebas. Si muchos alumnos crean su cuenta el mismo día, algunos correos pueden demorar. Dos alternativas:
+- Crear las cuentas vos desde **Authentication → Users → Add user**, con una contraseña provisoria y la opción **Auto Confirm User**. Después cada alumno la cambia con “Olvidé mi contraseña”.
+- Configurar un servicio de correo propio en **Authentication → Emails → SMTP Settings**.
+
+## Seguridad
+
+- Las reglas de acceso por fila (RLS) están en `supabase/schema.sql`: la docente ve y edita todo; cada estudiante solo ve lo suyo y solo escribe sus reflexiones y su propuesta de pregunta.
+- La tabla `alumnos_privado` (semáforo y notas) no tiene ninguna regla que permita leerla a un estudiante.
+- Para agregar otra docente: `insert into docentes_autorizados (email) values ('otra@colegio.edu.ar');`
+- Para quitar el acceso de un alumno, borralo desde la aplicación (se borran sus datos) o cambiá su correo.
+
+## Límites del plan gratuito
+
+- El proyecto se **pausa si pasa una semana sin uso**. Se reactiva desde el panel de Supabase (Restore project); los datos no se pierden.
+- Conviene exportar las tablas de vez en cuando: **Table Editor → (tabla) → Export to CSV**.
+
+## Consultas útiles para clase
+
+```sql
+-- Evolución de criterios de todos los alumnos
+select * from evolucion_criterios;
+
+-- Reflexiones obligatorias que falta registrar en el formulario del IB
+select a.codigo, t.nombre, e.fecha
+from encuentros e
+join alumnos a on a.id = e.alumno_id
+join tipos_encuentro t on t.codigo = e.tipo
+where t.obligatoria and not e.registrado_rpf
+order by e.fecha;
+
+-- Horas de supervisión por alumno (recomendado: 3 a 5 h)
+select a.codigo, round(sum(e.duracion_min) / 60.0, 1) as horas
+from alumnos a left join encuentros e on e.alumno_id = a.id
+group by a.codigo order by a.codigo;
+```
+
+## Base
+
+Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monografía* y *Material de ayuda de la Monografía* del IB (primera evaluación 2027). La estimación de criterios es formativa: la monografía la evalúa un examinador del IB.
