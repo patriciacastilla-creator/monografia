@@ -161,3 +161,7 @@ table.tabla td,table.tabla th{vertical-align:top}
 .alerta{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:light-dark(#fff1e8,#3a2218);color:var(--acct);border:1px solid light-dark(#fed7aa,#6b3a22);margin:0 2px 4px 0;white-space:nowrap}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 aside select{width:100%}
+.okmsg{margin:12px 0 0;padding:12px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);background:color-mix(in srgb,var(--ok) 12%,var(--card));font-size:14px;line-height:1.45}
+.okmsg b{display:block;color:var(--ok);margin-bottom:4px}.okmsg small{color:var(--mute)}
+.okmsg[hidden]{display:none}
+.btn:disabled,.link:disabled{opacity:.55;cursor:progress}

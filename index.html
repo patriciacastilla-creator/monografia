@@ -6,7 +6,7 @@
 <title>Registro de supervisión · Monografía IB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 
@@ -18,7 +18,8 @@
     <p class="note" id="loginIntro">Entrá con el correo del colegio. Si es tu primera vez, tocá “Crear cuenta” con el mismo correo con el que te registraron.</p>
     <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" required>
     <label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password" minlength="8" required>
-    <p class="err" id="eLogin"></p>
+    <p class="err" id="eLogin" role="alert"></p>
+    <div class="okmsg" id="okLogin" role="status" hidden></div>
     <button class="btn pri" style="width:100%" id="bLogin">Entrar</button>
     <div class="row-links"><button type="button" class="link" id="bSignup">Crear cuenta</button><button type="button" class="link" id="bForgot">Olvidé mi contraseña</button></div>
   </form>
@@ -46,6 +47,6 @@
 <div class="dlg" id="dlg" hidden><div class="box"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=3';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=4';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,27 +41,51 @@ function msgAuth(e) {
   if (/not confirmed/i.test(m)) return 'Todavía no confirmaste tu correo. Revisá tu bandeja de entrada (y el correo no deseado).';
   if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Usá “Entrar” u “Olvidé mi contraseña”.';
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 8 caracteres.';
-  if (/rate limit/i.test(m)) return 'Demasiados intentos. Esperá unos minutos.';
+  if (/email rate limit/i.test(m)) return 'No se pudo enviar el correo: ya se mandaron demasiados correos en la última hora. Probá de nuevo en una hora o pedile ayuda a la coordinación.';
+  if (/rate limit|too many/i.test(m) || (e && e.status === 429)) return 'Demasiados intentos seguidos. Esperá 5 minutos y probá una sola vez.';
+  if (/security purposes.*after (\d+) seconds/i.test(m)) return 'Esperá ' + m.match(/after (\d+) seconds/i)[1] + ' segundos antes de pedir otro correo.';
+  if (/invalid.*email|email.*invalid/i.test(m)) return 'Ese correo no es válido. Revisá que esté bien escrito.';
   return 'No se pudo completar. ' + m;
 }
 const volver = () => location.origin + location.pathname;
+function avisoLogin(tipo, texto) {
+  $('#eLogin').textContent = tipo === 'err' ? texto : '';
+  const ok = $('#okLogin'); ok.hidden = tipo !== 'ok'; ok.innerHTML = tipo === 'ok' ? texto : '';
+}
+async function conBoton(btn, textoEspera, fn) {
+  const t = btn.textContent; btn.disabled = true; btn.textContent = textoEspera;
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = t; }
+}
 
 $('#fLogin').addEventListener('submit', async e => {
-  e.preventDefault(); $('#eLogin').textContent = '';
-  try { const d = await q(sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPass').value })); await entrar(d.session); }
-  catch (er) { $('#eLogin').textContent = msgAuth(er); }
+  e.preventDefault(); avisoLogin();
+  await conBoton($('#bLogin'), 'Entrando…', async () => {
+    try { const d = await q(sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPass').value })); await entrar(d.session); }
+    catch (er) { avisoLogin('err', msgAuth(er)); }
+  });
 });
 $('#bSignup').addEventListener('click', async () => {
   const em = $('#lEmail').value.trim(), pw = $('#lPass').value;
-  if (!em || pw.length < 8) { $('#eLogin').textContent = 'Escribí tu correo y una contraseña de al menos 8 caracteres, y tocá de nuevo “Crear cuenta”.'; return; }
-  try { await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } })); $('#eLogin').textContent = ''; $('#loginIntro').textContent = 'Te enviamos un correo para confirmar tu cuenta. Abrilo y después entrá desde acá.'; }
-  catch (er) { $('#eLogin').textContent = msgAuth(er); }
+  if (!em || pw.length < 8) { avisoLogin('err', 'Escribí tu correo y una contraseña de al menos 8 caracteres, y tocá de nuevo “Crear cuenta”.'); return; }
+  avisoLogin();
+  await conBoton($('#bSignup'), 'Enviando correo…', async () => {
+    try {
+      const d = await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } }));
+      if (d && d.session) { await entrar(d.session); return; }
+      avisoLogin('ok', `<b>✓ Te enviamos un correo a ${esc(em)}</b>Abrilo y tocá el enlace para confirmar tu cuenta. Después volvé acá y tocá “Entrar”.<br><small>Si no aparece en unos minutos, revisá el correo no deseado.</small>`);
+    } catch (er) { avisoLogin('err', msgAuth(er)); }
+  });
 });
 $('#bForgot').addEventListener('click', async () => {
   const em = $('#lEmail').value.trim();
-  if (!em) { $('#eLogin').textContent = 'Escribí tu correo y tocá de nuevo “Olvidé mi contraseña”.'; return; }
-  try { await q(sb.auth.resetPasswordForEmail(em, { redirectTo: volver() })); $('#eLogin').textContent = ''; $('#loginIntro').textContent = 'Si el correo tiene cuenta, te llegó un enlace para crear una contraseña nueva.'; }
-  catch (er) { $('#eLogin').textContent = msgAuth(er); }
+  if (!em) { avisoLogin('err', 'Escribí tu correo arriba y tocá de nuevo “Olvidé mi contraseña”.'); return; }
+  avisoLogin();
+  await conBoton($('#bForgot'), 'Enviando correo…', async () => {
+    try {
+      await q(sb.auth.resetPasswordForEmail(em, { redirectTo: volver() }));
+      avisoLogin('ok', `<b>✓ Correo enviado a ${esc(em)}</b>Abrilo y tocá el enlace: se va a abrir esta página para que elijas una contraseña nueva.<br><small>Si no aparece en unos minutos, revisá el correo no deseado. Si ese correo no tiene cuenta, no llega nada.</small>`);
+    } catch (er) { avisoLogin('err', msgAuth(er)); }
+  });
 });
 $('#fNewPass').addEventListener('submit', async e => {
   e.preventDefault();
