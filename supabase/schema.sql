@@ -3,8 +3,14 @@
 -- Esquema relacional para Supabase (PostgreSQL)
 --
 -- Cómo usarlo: en Supabase, abrí "SQL Editor", pegá este archivo
--- completo y ejecutalo una sola vez. Después cargá tu correo de
--- docente con el bloque del final.
+-- completo y ejecutalo una sola vez. Después cargá el correo de la
+-- coordinación con el bloque del final.
+--
+-- Roles:
+--   coordinador  ve a todos los alumnos, autoriza docentes y asigna
+--                supervisores (también puede supervisar alumnos propios).
+--   docente      ve y registra solo a los alumnos que supervisa.
+--   estudiante   ve su avance y escribe su reflexión y su propuesta.
 -- =====================================================================
 
 create extension if not exists pgcrypto;
@@ -13,9 +19,13 @@ create extension if not exists pgcrypto;
 -- 1. Tablas de referencia (datos fijos de la guía del IB 2027)
 -- ---------------------------------------------------------------------
 
--- Correos de las personas con rol docente.
-create table if not exists docentes_autorizados (
-  email text primary key
+-- Docentes autorizados. "coordinador" ve a todos los alumnos y
+-- administra a los demás docentes.
+create table if not exists docentes (
+  email        text primary key check (email = lower(email)),
+  nombre       text,
+  coordinador  boolean not null default false,
+  creado       timestamptz not null default now()
 );
 
 -- Los seis encuentros del modelo de supervisión, más "otra consulta".
@@ -60,11 +70,14 @@ create table if not exists alumnos (
   nombre      text,
   tema        text,
   pregunta    text,
+  supervisor  text not null references docentes(email) on update cascade on delete restrict,
   creado      timestamptz not null default now(),
   actualizado timestamptz not null default now()
 );
 
--- Datos que solo ve la docente.
+-- Datos que ven solo el supervisor y la coordinación.
+create index if not exists alumnos_supervisor_idx on alumnos(supervisor);
+
 create table if not exists alumnos_privado (
   alumno_id  uuid primary key references alumnos(id) on delete cascade,
   semaforo   text check (semaforo in ('verde', 'amarillo', 'rojo')),
@@ -86,6 +99,7 @@ create table if not exists encuentros (
   proxima_fecha   date,
   registrado_rpf  boolean not null default false,
   pedidos         jsonb not null default '{}'::jsonb,
+  autor           text default lower(auth.jwt() ->> 'email'),
   creado          timestamptz not null default now()
 );
 create index if not exists encuentros_alumno_idx on encuentros(alumno_id, fecha);
@@ -147,51 +161,87 @@ create trigger propuestas_tocar before update on propuestas_pi for each row exec
 -- 3. Roles: quién es docente y qué alumno es la persona conectada
 -- ---------------------------------------------------------------------
 
+create or replace function mi_email() returns text
+language sql stable as $$ select lower(coalesce(auth.jwt() ->> 'email', '')); $$;
+
 create or replace function es_docente() returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from docentes_autorizados
-    where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
-  );
+  select exists (select 1 from docentes where email = mi_email());
+$$;
+
+create or replace function es_coordinador() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from docentes where email = mi_email() and coordinador);
+$$;
+
+-- ¿La persona conectada puede ver y editar el seguimiento de este alumno?
+create or replace function supervisa(alumno uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select es_coordinador() or exists (
+    select 1 from alumnos a join docentes d on d.email = a.supervisor
+    where a.id = alumno and d.email = mi_email());
 $$;
 
 create or replace function mi_alumno() returns uuid
 language sql stable security definer set search_path = public as $$
-  select id from alumnos
-  where lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''));
+  select id from alumnos where lower(email) = mi_email();
 $$;
 
 create or replace function mi_rol() returns text
 language sql stable security definer set search_path = public as $$
   select case
+    when es_coordinador() then 'coordinador'
     when es_docente() then 'docente'
     when mi_alumno() is not null then 'estudiante'
     else null
   end;
 $$;
 
-revoke all on function es_docente(), mi_alumno(), mi_rol() from public, anon;
-grant execute on function es_docente(), mi_alumno(), mi_rol() to authenticated;
+revoke all on function mi_email(), es_docente(), es_coordinador(), supervisa(uuid), mi_alumno(), mi_rol() from public, anon;
+grant execute on function mi_email(), es_docente(), es_coordinador(), supervisa(uuid), mi_alumno(), mi_rol() to authenticated;
+
+-- Siempre tiene que quedar al menos un coordinador.
+create or replace function cuidar_coordinador() returns trigger
+language plpgsql as $$
+begin
+  if (tg_op = 'DELETE' and old.coordinador) or (tg_op = 'UPDATE' and old.coordinador and not new.coordinador) then
+    if not exists (select 1 from docentes where coordinador and email <> old.email) then
+      raise exception 'Tiene que quedar al menos una persona con rol de coordinación';
+    end if;
+  end if;
+  return coalesce(new, old);
+end $$;
+drop trigger if exists docentes_cuidar on docentes;
+create trigger docentes_cuidar before update or delete on docentes
+  for each row execute function cuidar_coordinador();
 
 -- ---------------------------------------------------------------------
 -- 4. Reglas de acceso por fila (RLS)
---    Docente: ve y edita todo.
+--    Coordinación: ve y edita todo; administra docentes.
+--    Docente: ve y edita solo a sus alumnos (supervisor = su correo).
 --    Estudiante: ve solo lo suyo; escribe solo sus reflexiones y su
 --    propuesta de pregunta. Nunca ve alumnos_privado.
 -- ---------------------------------------------------------------------
 
-alter table docentes_autorizados enable row level security;
-alter table tipos_encuentro      enable row level security;
-alter table criterios            enable row level security;
-alter table niveles_criterio     enable row level security;
-alter table alumnos              enable row level security;
-alter table alumnos_privado      enable row level security;
-alter table encuentros           enable row level security;
-alter table estimaciones         enable row level security;
-alter table reflexiones          enable row level security;
-alter table propuestas_pi        enable row level security;
+alter table docentes          enable row level security;
+alter table tipos_encuentro   enable row level security;
+alter table criterios         enable row level security;
+alter table niveles_criterio  enable row level security;
+alter table alumnos           enable row level security;
+alter table alumnos_privado   enable row level security;
+alter table encuentros        enable row level security;
+alter table estimaciones      enable row level security;
+alter table reflexiones       enable row level security;
+alter table propuestas_pi     enable row level security;
 
--- docentes_autorizados: sin políticas, nadie la lee ni la escribe desde la app.
+-- docentes: los docentes ven la lista; el alumno ve solo a su supervisor;
+-- solo la coordinación agrega, edita o quita docentes.
+drop policy if exists docentes_leer on docentes;
+create policy docentes_leer on docentes for select to authenticated
+  using (es_docente() or email = (select supervisor from alumnos where id = mi_alumno()));
+drop policy if exists docentes_coord on docentes;
+create policy docentes_coord on docentes for all to authenticated
+  using (es_coordinador()) with check (es_coordinador());
 
 drop policy if exists ref_tipos on tipos_encuentro;
 create policy ref_tipos on tipos_encuentro for select to authenticated using (true);
@@ -200,35 +250,44 @@ create policy ref_criterios on criterios for select to authenticated using (true
 drop policy if exists ref_niveles on niveles_criterio;
 create policy ref_niveles on niveles_criterio for select to authenticated using (true);
 
+-- alumnos: un docente solo puede crear alumnos a su nombre y no puede
+-- pasárselos a otro docente; la coordinación puede asignar a cualquiera.
 drop policy if exists alumnos_leer on alumnos;
 create policy alumnos_leer on alumnos for select to authenticated
-  using (es_docente() or id = mi_alumno());
-drop policy if exists alumnos_docente on alumnos;
-create policy alumnos_docente on alumnos for all to authenticated
-  using (es_docente()) with check (es_docente());
+  using (supervisa(id) or id = mi_alumno());
+drop policy if exists alumnos_crear on alumnos;
+create policy alumnos_crear on alumnos for insert to authenticated
+  with check (es_coordinador() or (es_docente() and supervisor = mi_email()));
+drop policy if exists alumnos_editar on alumnos;
+create policy alumnos_editar on alumnos for update to authenticated
+  using (supervisa(id)) with check (es_coordinador() or supervisor = mi_email());
+drop policy if exists alumnos_borrar on alumnos;
+create policy alumnos_borrar on alumnos for delete to authenticated
+  using (supervisa(id));
 
-drop policy if exists privado_docente on alumnos_privado;
-create policy privado_docente on alumnos_privado for all to authenticated
-  using (es_docente()) with check (es_docente());
+drop policy if exists privado_supervisor on alumnos_privado;
+create policy privado_supervisor on alumnos_privado for all to authenticated
+  using (supervisa(alumno_id)) with check (supervisa(alumno_id));
 
 drop policy if exists encuentros_leer on encuentros;
 create policy encuentros_leer on encuentros for select to authenticated
-  using (es_docente() or alumno_id = mi_alumno());
-drop policy if exists encuentros_docente on encuentros;
-create policy encuentros_docente on encuentros for all to authenticated
-  using (es_docente()) with check (es_docente());
+  using (supervisa(alumno_id) or alumno_id = mi_alumno());
+drop policy if exists encuentros_supervisor on encuentros;
+create policy encuentros_supervisor on encuentros for all to authenticated
+  using (supervisa(alumno_id)) with check (supervisa(alumno_id));
 
 drop policy if exists estimaciones_leer on estimaciones;
 create policy estimaciones_leer on estimaciones for select to authenticated
-  using (es_docente() or exists (
-    select 1 from encuentros e where e.id = encuentro_id and e.alumno_id = mi_alumno()));
-drop policy if exists estimaciones_docente on estimaciones;
-create policy estimaciones_docente on estimaciones for all to authenticated
-  using (es_docente()) with check (es_docente());
+  using (exists (select 1 from encuentros e where e.id = encuentro_id
+                 and (supervisa(e.alumno_id) or e.alumno_id = mi_alumno())));
+drop policy if exists estimaciones_supervisor on estimaciones;
+create policy estimaciones_supervisor on estimaciones for all to authenticated
+  using (exists (select 1 from encuentros e where e.id = encuentro_id and supervisa(e.alumno_id)))
+  with check (exists (select 1 from encuentros e where e.id = encuentro_id and supervisa(e.alumno_id)));
 
 drop policy if exists reflexiones_leer on reflexiones;
 create policy reflexiones_leer on reflexiones for select to authenticated
-  using (es_docente() or alumno_id = mi_alumno());
+  using (supervisa(alumno_id) or alumno_id = mi_alumno());
 drop policy if exists reflexiones_alumno_insertar on reflexiones;
 create policy reflexiones_alumno_insertar on reflexiones for insert to authenticated
   with check (alumno_id = mi_alumno());
@@ -241,7 +300,7 @@ create policy reflexiones_alumno_borrar on reflexiones for delete to authenticat
 
 drop policy if exists propuestas_leer on propuestas_pi;
 create policy propuestas_leer on propuestas_pi for select to authenticated
-  using (es_docente() or alumno_id = mi_alumno());
+  using (supervisa(alumno_id) or alumno_id = mi_alumno());
 drop policy if exists propuestas_alumno_insertar on propuestas_pi;
 create policy propuestas_alumno_insertar on propuestas_pi for insert to authenticated
   with check (alumno_id = mi_alumno());
@@ -308,7 +367,7 @@ on conflict (criterio, desde) do update set hasta = excluded.hasta, descriptor =
 -- 6. Vista útil para consultas en clase: evolución de criterios
 -- ---------------------------------------------------------------------
 create or replace view evolucion_criterios with (security_invoker = true) as
-select a.codigo as alumno, e.fecha, t.nombre as encuentro, es.criterio, es.puntaje, c.puntaje_max
+select a.codigo as alumno, a.supervisor, e.fecha, t.nombre as encuentro, es.criterio, es.puntaje, c.puntaje_max
 from estimaciones es
 join encuentros e on e.id = es.encuentro_id
 join alumnos a on a.id = e.alumno_id
@@ -317,7 +376,7 @@ join criterios c on c.codigo = es.criterio
 order by a.codigo, e.fecha, es.criterio;
 
 -- ---------------------------------------------------------------------
--- 7. TU CORREO DE DOCENTE: reemplazá el correo de ejemplo y ejecutá
---    esta línea (podés agregar más docentes con más líneas).
+-- 7. COORDINACIÓN: reemplazá el correo y el nombre y ejecutá esta línea.
+--    A los demás docentes los agregás desde la página (Panel → Docentes).
 -- ---------------------------------------------------------------------
--- insert into docentes_autorizados (email) values ('tu.correo@colegio.edu.ar');
+-- insert into docentes (email, nombre, coordinador) values ('tu.correo@colegio.edu.ar', 'Tu nombre', true);

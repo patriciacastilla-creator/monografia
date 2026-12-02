@@ -147,3 +147,17 @@ fieldset.step h3{font-size:22px}
 .saveBar{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line)}
 @media(max-width:600px){.qrow{grid-template-columns:minmax(0,1fr)}}
 .rec{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--card);border-left:3px solid var(--acc)}.rec ul{margin:6px 0 0;padding-left:18px}.rec li{margin:3px 0}
+/* coordinación */
+.vistas{display:flex;gap:6px;flex-wrap:wrap}
+.vistas button{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:500;font-size:14px;color:var(--ink)}
+.vistas button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.solo.wide{max-width:1240px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:16px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--soft)}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.kpi span{display:block;font-size:14px}
+.kpi small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+table.tabla td,table.tabla th{vertical-align:top}
+.alerta{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:light-dark(#fff1e8,#3a2218);color:var(--acct);border:1px solid light-dark(#fed7aa,#6b3a22);margin:0 2px 4px 0;white-space:nowrap}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+aside select{width:100%}

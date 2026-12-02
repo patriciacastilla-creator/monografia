@@ -15,7 +15,7 @@
 <div id="sLogin" class="screen center" hidden>
   <form class="gate" id="fLogin" autocomplete="on">
     <h1>Monografía IB</h1><div class="dial"></div>
-    <p class="note" id="loginIntro">Entrá con el correo del colegio. Si es tu primera vez, creá tu cuenta con el mismo correo que te registró tu docente.</p>
+    <p class="note" id="loginIntro">Entrá con el correo del colegio. Si es tu primera vez, tocá “Crear cuenta” con el mismo correo con el que te registraron.</p>
     <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" required>
     <label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password" minlength="8" required>
     <p class="err" id="eLogin"></p>
@@ -36,6 +36,7 @@
 <div id="sApp" class="screen" hidden>
   <header class="bar">
     <div><h1 id="appTitle">Monografía IB</h1><div class="meta" id="meta"></div></div>
+    <nav class="vistas" id="nav" hidden></nav>
     <div class="who"><span class="chip" id="roleChip"></span><button class="btn sm" id="bLogout" type="button">Salir</button></div>
   </header>
   <div id="app"></div>

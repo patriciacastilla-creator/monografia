@@ -1,4 +1,4 @@
-// Registro de supervisión de Monografías IB — rol docente y rol estudiante.
+// Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
@@ -20,8 +20,12 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ---------- estado ---------- */
 let rol = null, email = '', TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {};
-let sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false;
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [];
+let sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
+const esDoc = () => rol === 'docente' || rol === 'coordinador';
+const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin supervisor'); };
+const diasDesde = f => f ? Math.floor((Date.now() - new Date(String(f).slice(0, 10) + 'T12:00:00')) / 864e5) : null;
+const alumnosVis = () => rol !== 'coordinador' || filtro === 'todos' ? alumnos : alumnos.filter(a => a.supervisor === (filtro === 'mios' ? email : filtro));
 
 const banda = (c, p) => p === null || p === undefined ? null : c.b.find(x => p >= x[0] && p <= x[1]);
 const pv = (c, k) => { const v = c && c[k]; return v && v.p !== '' && v.p != null ? Number(v.p) : null; };
@@ -74,13 +78,15 @@ async function entrar(session) {
   if (!rol) {
     await sb.auth.signOut();
     show('sLogin');
-    $('#loginIntro').textContent = 'La cuenta ' + email + ' todavía no está habilitada. Pedile a tu docente que te registre con este correo.';
+    $('#loginIntro').textContent = 'La cuenta ' + email + ' todavía no está habilitada. Si sos estudiante, pedile a tu supervisor que te registre con este correo. Si sos docente, pedíselo a la coordinación.';
     return;
   }
   try { await cargar(); } catch (e) { fail('No se pudieron cargar los datos: ' + (e.message || e)); return; }
-  $('#roleChip').textContent = rol === 'docente' ? 'Docente' : 'Estudiante';
-  $('#appTitle').textContent = rol === 'docente' ? 'Registro de supervisión · Monografía' : 'Mi Monografía';
-  tab = rol === 'docente' ? 'seg' : 'avance';
+  email = String(email || '').toLowerCase();
+  $('#roleChip').textContent = { coordinador: 'Coordinación', docente: 'Docente', estudiante: 'Estudiante' }[rol];
+  $('#appTitle').textContent = esDoc() ? 'Registro de supervisión · Monografía' : 'Mi Monografía';
+  tab = esDoc() ? 'seg' : 'avance';
+  vista = rol === 'coordinador' ? 'panel' : 'reg';
   show('sApp'); render();
 }
 
@@ -94,7 +100,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -102,7 +108,9 @@ async function cargar() {
     q(sb.from('encuentros').select('*').order('fecha')),
     q(sb.from('estimaciones').select('*')),
     q(sb.from('reflexiones').select('*').order('fecha', { ascending: false })),
-    q(sb.from('propuestas_pi').select('*'))]);
+    q(sb.from('propuestas_pi').select('*')),
+    q(sb.from('docentes').select('*').order('nombre'))]);
+  docentes = dc;
   TIPOS = ti.map(t => ({ k: t.codigo, t: t.nombre, d: t.descripcion, et: t.etapa || '', ob: t.obligatoria, pedir: t.pedir || [], preg: t.preguntas || [] }));
   TT = Object.fromEntries(TIPOS.map(x => [x.k, x]));
   if (!TT.otra) TT.otra = { k: 'otra', t: 'Otra consulta', d: 'Reunión de apoyo', et: '', pedir: [], preg: [] };
@@ -115,7 +123,7 @@ async function cargar() {
   reflex = rf;
   props = Object.fromEntries(pp.map(p => [p.alumno_id, p]));
   priv = {};
-  if (rol === 'docente') for (const p of await q(sb.from('alumnos_privado').select('*'))) priv[p.alumno_id] = p;
+  if (esDoc()) for (const p of await q(sb.from('alumnos_privado').select('*'))) priv[p.alumno_id] = p;
 }
 async function recargar() { try { await cargar(); render(); } catch (e) { toast('No se pudieron actualizar los datos.'); } }
 
@@ -159,7 +167,7 @@ function encHTML(e, paraAlumno) {
   ${ped}${blk('Temas tratados', e.temas)}${blk(paraAlumno ? 'Sugerencias y preguntas para seguir pensando' : 'Sugerencias y preguntas dadas', e.sugerencias)}
   ${(e.material || link) ? `<div class="blk"><b>Material entregado</b>${e.material ? `<p>${esc(e.material)}</p>` : ''}<div class="files">${link}</div></div>` : ''}
   ${blk('Próximos pasos' + (e.proxima_fecha ? ' · para el ' + fcorta(e.proxima_fecha) : ''), e.proximos)}
-  ${paraAlumno ? '' : `<div class="foot"><span>${e.duracion_min ? esc(hm(e.duracion_min)) : 'Sin duración'}${t.ob ? ` · <span class="rpf ${e.registrado_rpf ? 'ok' : 'no'}">${e.registrado_rpf ? 'Registrada en el formulario' : 'Falta registrar en el formulario'}</span>` : ''}</span>
+  ${paraAlumno ? '' : `<div class="foot"><span>${e.duracion_min ? esc(hm(e.duracion_min)) : 'Sin duración'}${t.ob ? ` · <span class="rpf ${e.registrado_rpf ? 'ok' : 'no'}">${e.registrado_rpf ? 'Registrada en el formulario' : 'Falta registrar en el formulario'}</span>` : ''}${e.autor && alumnos.find(x => x.id === e.alumno_id)?.supervisor !== e.autor ? ' · Registró: ' + esc(nomDoc(e.autor)) : ''}</span>
   <span><button class="btn sm" type="button" data-act="editE" data-id="${esc(e.id)}">Editar</button> <button class="btn sm del" type="button" data-act="delE" data-id="${esc(e.id)}">Borrar</button></span></div>`}</div></article>`;
 }
 function reflHTML(r, editable) {
@@ -169,26 +177,33 @@ function reflHTML(r, editable) {
 /* ---------- render ---------- */
 function render() {
   if ($('#sApp').hidden) return;
-  if (rol === 'docente') renderDocente(); else renderAlumno();
+  const nav = $('#nav');
+  nav.hidden = rol !== 'coordinador';
+  if (rol === 'coordinador') nav.innerHTML = [['panel', 'Panel de coordinación'], ['reg', 'Registro de alumnos']].map(([k, t]) => `<button type="button" class="${vista === k ? 'on' : ''}" data-vista="${k}" aria-pressed="${vista === k}">${t}</button>`).join('');
+  if (rol === 'coordinador' && vista === 'panel') renderPanel();
+  else if (esDoc()) renderDocente(); else renderAlumno();
 }
 const tabsHTML = (lista) => `<div class="tabs" role="tablist">${lista.map(([k, t]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(t)}</button>`).join('')}</div>`;
 
 function renderDocente() {
-  if (sel && !alumnos.find(a => a.id === sel)) sel = null;
-  if (!sel && alumnos.length) sel = alumnos[0].id;
-  const nr = encuentros.filter(e => TT[e.tipo]?.ob).length;
-  $('#meta').textContent = `${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${encuentros.length} encuentros · ${nr} reflexiones obligatorias · ${email}`;
-  const rail = alumnos.map(a => { const r = new Set(encDe(a.id).filter(e => TT[e.tipo]?.ob).map(e => e.tipo)).size, sem = priv[a.id]?.semaforo || '';
-    return `<button type="button" data-id="${esc(a.id)}" class="${a.id === sel ? 'on' : ''}"><span class="dot ${esc(sem)}"></span><span><span class="n">${esc(a.codigo)}</span><span class="s">${esc(a.nombre || a.tema || a.email)}</span></span><span class="c">${r}/3</span></button>`; }).join('') || '<p class="note">Todavía no hay alumnos.</p>';
+  const lista = alumnosVis();
+  if (sel && !lista.find(a => a.id === sel)) sel = null;
+  if (!sel && lista.length) sel = lista[0].id;
+  const ids = new Set(lista.map(a => a.id)), encV = encuentros.filter(e => ids.has(e.alumno_id)), nr = encV.filter(e => TT[e.tipo]?.ob).length;
+  $('#meta').textContent = `${lista.length} alumno${lista.length === 1 ? '' : 's'} · ${encV.length} encuentros · ${nr} reflexiones obligatorias · ${email}`;
+  const rail = lista.map(a => { const r = new Set(encDe(a.id).filter(e => TT[e.tipo]?.ob).map(e => e.tipo)).size, sem = priv[a.id]?.semaforo || '';
+    return `<button type="button" data-id="${esc(a.id)}" class="${a.id === sel ? 'on' : ''}"><span class="dot ${esc(sem)}"></span><span><span class="n">${esc(a.codigo)}</span><span class="s">${esc(a.nombre || a.tema || a.email)}${rol === 'coordinador' && a.supervisor !== email ? ' · ' + esc(nomDoc(a.supervisor)) : ''}</span></span><span class="c">${r}/3</span></button>`; }).join('') || `<p class="note">${alumnos.length ? 'Ningún alumno con este filtro.' : 'Todavía no hay alumnos.'}</p>`;
+  const filtroHTML = rol === 'coordinador' ? `<label for="fFiltro" class="hint" style="margin:0 0 4px">Mostrar</label><select id="fFiltro" style="margin-bottom:10px"><option value="todos" ${filtro === 'todos' ? 'selected' : ''}>Todos los alumnos (${alumnos.length})</option><option value="mios" ${filtro === 'mios' ? 'selected' : ''}>Mis alumnos (${alumnos.filter(a => a.supervisor === email).length})</option>${docentes.filter(d => d.email !== email).map(d => `<option value="${esc(d.email)}" ${filtro === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)} (${alumnos.filter(a => a.supervisor === d.email).length})</option>`).join('')}</select>` : '';
   const a = alumnos.find(x => x.id === sel);
   let main;
-  if (!a) main = `<div class="card empty"><h2>Empezá por un alumno</h2><p>Registrá a cada estudiante con el correo con el que va a iniciar sesión. Cuando cree su cuenta con ese correo, va a ver su avance, escribir sus reflexiones y completar su pregunta.</p><button class="btn acc" type="button" data-act="newA">+ Agregar primer alumno</button></div>`;
+  if (!a && alumnos.length) main = `<div class="card empty"><h2>Sin alumnos en este filtro</h2><p>Elegí otro docente en “Mostrar”.</p></div>`;
+  else if (!a) main = `<div class="card empty"><h2>Empezá por un alumno</h2><p>Registrá a cada estudiante con el correo con el que va a iniciar sesión. Cuando cree su cuenta con ese correo, va a ver su avance, escribir sus reflexiones y completar su pregunta.</p><button class="btn acc" type="button" data-act="newA">+ Agregar primer alumno</button></div>`;
   else {
     const p = priv[a.id] || {}, es = encDe(a.id), nRef = reflex.filter(r => r.alumno_id === a.id).length, pr = props[a.id];
     main = tabsHTML([['seg', 'Seguimiento'], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
     if (tab === 'seg') {
       const sc = escala(a.id), min = es.reduce((s, e) => s + (Number(e.duracion_min) || 0), 0), nx = sc.next;
-      main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p></div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
+      main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p><p class="tema">Supervisor: ${esc(nomDoc(a.supervisor))}</p></div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
       <div class="pi"><b>Pregunta de investigación</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular.</span>'}</div>
       ${p.notas ? `<div class="blk"><b>Notas privadas</b><p>${esc(p.notas)}</p></div>` : ''}
       ${sc.html}
@@ -204,7 +219,7 @@ function renderDocente() {
       main += `<section class="card"><h2 style="font-size:28px">Propuesta de pregunta de ${esc(a.codigo)}</h2>${pr ? `<p class="hint">Última actualización: ${esc(new Date(pr.actualizado).toLocaleString('es-AR'))}</p><pre style="white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 Geist,system-ui,sans-serif">${esc(resumenPI(pr.datos || {}))}</pre>` : '<p class="hint">El alumno todavía no completó el formulario “Del área a la pregunta”.</p>'}</section>`;
     }
   }
-  $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>Alumnos</h2><button class="btn sm" type="button" data-act="newA">+ Alumno</button></div><div class="rail" id="rail">${rail}</div></aside><main>${main}</main></div>`;
+  $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>Alumnos</h2><button class="btn sm" type="button" data-act="newA">+ Alumno</button></div>${filtroHTML}<div class="rail" id="rail">${rail}</div></aside><main>${main}</main></div>`;
 }
 
 function renderAlumno() {
@@ -214,7 +229,7 @@ function renderAlumno() {
   let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
-    main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p>
+    main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu supervisor: ${esc(nomDoc(a.supervisor))}</p>
     <div class="pi"><b>Tu pregunta de investigación (registrada por tu docente)</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular. Trabajala en “Mi pregunta”.</span>'}</div>
     ${sc.html}
     ${nx ? `<div class="guia"><b>Tu próximo encuentro: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatorio)' : ''} — ${esc(TT[nx].et)}</b><b>Traé</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '<div class="guia"><b>Completaste los seis encuentros.</b></div>'}
@@ -243,14 +258,21 @@ document.addEventListener('click', async ev => {
     if (rol === 'estudiante' && tab === 'pi' && piSucio) borradorPI = leerPI();
     tab = tb.dataset.tab; render(); return;
   }
+  const vb = ev.target.closest('[data-vista]');
+  if (vb) { vista = vb.dataset.vista; render(); window.scrollTo({ top: 0 }); return; }
+  const ab = ev.target.closest('[data-abrir]');
+  if (ab) { sel = ab.dataset.abrir; filtro = 'todos'; vista = 'reg'; tab = 'seg'; render(); window.scrollTo({ top: 0 }); return; }
   const r = ev.target.closest('.rail button');
   if (r) { sel = r.dataset.id; tab = 'seg'; render(); window.scrollTo({ top: 0 }); return; }
   const b = ev.target.closest('[data-act]'); if (!b || b.closest('#panel') || b.closest('#dlg')) return;
-  const act = b.dataset.act, a = rol === 'docente' ? alumnos.find(x => x.id === sel) : alumnos[0];
+  const act = b.dataset.act, a = esDoc() ? alumnos.find(x => x.id === sel) : alumnos[0];
   try {
     if (act === 'newA') formAlumno();
     else if (act === 'editA' && a) formAlumno(a);
     else if (act === 'delA' && a) confirmar(`¿Borrar a ${a.codigo} con todos sus encuentros, estimaciones, reflexiones y su propuesta? No se puede deshacer.`, async () => { await q(sb.from('alumnos').delete().eq('id', a.id)); sel = null; toast('Alumno borrado'); await recargar(); });
+    else if (act === 'newD') formDocente();
+    else if (act === 'editD') formDocente(docentes.find(x => x.email === b.dataset.id));
+    else if (act === 'delD') { const d = docentes.find(x => x.email === b.dataset.id); if (d) confirmar(`¿Quitar a ${d.nombre || d.email} como docente? Ya no va a poder entrar al registro.`, async () => { await q(sb.from('docentes').delete().eq('email', d.email)); toast('Docente quitado'); await recargar(); }); }
     else if (act === 'newE') formEnc();
     else if (act === 'editE') formEnc(encuentros.find(x => x.id === b.dataset.id));
     else if (act === 'delE') confirmar('¿Borrar este encuentro y su estimación de criterios? No se puede deshacer.', async () => { await q(sb.from('encuentros').delete().eq('id', b.dataset.id)); toast('Encuentro borrado'); await recargar(); });
@@ -260,7 +282,18 @@ document.addEventListener('click', async ev => {
     else if (act === 'delR') confirmar('¿Borrar esta entrada de tu espacio de reflexión?', async () => { await q(sb.from('reflexiones').delete().eq('id', b.dataset.id)); toast('Entrada borrada'); await recargar(); });
     else if (act === 'savePI') await guardarPI();
     else if (act === 'aplicarMet') { const s = sugerirMet(); if (s) { for (const x of document.querySelectorAll('[name=met]')) x.checked = s.m.includes(x.value); piSucio = true; pintarPI(); toast('Métricas marcadas. Ahora nombralas en tu pregunta.'); } }
-  } catch (e) { toast('No se pudo completar: ' + (e.message || e)); }
+  } catch (e) { toast('No se pudo completar: ' + msgDb(e)); }
+});
+function msgDb(e) {
+  const m = String(e && e.message || e || '');
+  if (/foreign key/i.test(m) && /docentes/i.test(m)) return 'este docente todavía supervisa alumnos. Reasignalos a otro docente antes de quitarlo.';
+  if (/row-level security/i.test(m)) return 'no tenés permiso para hacer ese cambio.';
+  if (/duplicate key/i.test(m)) return 'ese correo ya está registrado.';
+  return m;
+}
+document.addEventListener('change', e => {
+  if (e.target.id === 'fFiltro') { filtro = e.target.value; sel = null; render(); }
+  if (e.target.id === 'fPanel') { filtroPanel = e.target.value; render(); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'rTexto') $('#rWc').textContent = palabras(e.target.value) + ' palabras';
@@ -274,8 +307,8 @@ function openPanel(html, fn) { $('#panel').innerHTML = html; onSave = fn; $('#ov
 function closePanel() { $('#ov').hidden = true; $('#panel').innerHTML = ''; onSave = null; }
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov' || e.target.dataset.act === 'close') closePanel(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#dlg').hidden) $('#dlg').hidden = true; else if (!$('#ov').hidden) closePanel(); } });
-$('#panel').addEventListener('submit', async e => { e.preventDefault(); if (!onSave) return; const b = $('#panel').querySelector('[type=submit]'); if (b) b.disabled = true; try { await onSave(new FormData($('#panel'))); } catch (err) { toast('No se pudo guardar: ' + (err.message || err)); if (b) b.disabled = false; } });
-function confirmar(t, fn) { $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgYes').onclick = async () => { $('#dlg').hidden = true; try { await fn(); } catch (e) { toast('No se pudo borrar: ' + (e.message || e)); } }; }
+$('#panel').addEventListener('submit', async e => { e.preventDefault(); if (!onSave) return; const b = $('#panel').querySelector('[type=submit]'); if (b) b.disabled = true; try { await onSave(new FormData($('#panel'))); } catch (err) { toast('No se pudo guardar: ' + msgDb(err)); if (b) b.disabled = false; } });
+function confirmar(t, fn) { $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgYes').onclick = async () => { $('#dlg').hidden = true; try { await fn(); } catch (e) { toast('No se pudo: ' + msgDb(e)); } }; }
 $('#dlgNo').addEventListener('click', () => $('#dlg').hidden = true);
 $('#panel').addEventListener('change', e => {
   if (e.target.id === 'et') { const g = $('#guiaE'); if (g) g.innerHTML = guiaHTML(e.target.value, null); }
@@ -296,16 +329,79 @@ function formAlumno(a) {
   openPanel(`<h2>${a.id ? 'Editar alumno' : 'Nuevo alumno'}</h2><p class="hint">El alumno entra con este correo. Las notas privadas y el semáforo no los ve.</p>
   <label for="fe">Correo del alumno</label><input id="fe" name="email" type="email" required value="${esc(a.email)}" placeholder="alumno@colegio.edu.ar">
   <div class="row2"><div><label for="fc">Código o identificador</label><input id="fc" name="codigo" required value="${esc(a.codigo)}" placeholder="p. ej., Alumno 03"></div><div><label for="fn">Nombre (opcional)</label><input id="fn" name="nombre" value="${esc(a.nombre)}"></div></div>
+  ${rol === 'coordinador' ? `<label for="fsup">Supervisor</label><select id="fsup" name="supervisor" required>${docentes.map(d => `<option value="${esc(d.email)}" ${(a.supervisor || email) === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}${d.email === email ? ' (vos)' : ''}</option>`).join('')}</select><p class="hint">El supervisor es el único docente (además de la coordinación) que ve y registra a este alumno.</p>` : ''}
   <label for="ft">Tema</label><input id="ft" name="tema" value="${esc(a.tema)}">
   <label for="fp">Pregunta de investigación actual</label><textarea id="fp" name="pregunta">${esc(a.pregunta)}</textarea>
   <label for="fs">Semáforo de viabilidad (privado)</label><select id="fs" name="semaforo"><option value="">Sin definir</option>${Object.entries(SEM).map(([k, v]) => `<option value="${k}" ${p.semaforo === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
   <label for="fo">Notas privadas</label><textarea id="fo" name="notas">${esc(p.notas)}</textarea>${acts}`, async fd => {
-    const d = { email: fd.get('email').trim().toLowerCase(), codigo: fd.get('codigo').trim(), nombre: fd.get('nombre').trim() || null, tema: fd.get('tema').trim() || null, pregunta: fd.get('pregunta').trim() || null };
+    const d = { email: fd.get('email').trim().toLowerCase(), codigo: fd.get('codigo').trim(), nombre: fd.get('nombre').trim() || null, tema: fd.get('tema').trim() || null, pregunta: fd.get('pregunta').trim() || null, supervisor: rol === 'coordinador' ? fd.get('supervisor') : (a.supervisor || email) };
+    if (docentes.some(x => x.email === d.email)) { toast('Ese correo es de un docente: usá el correo del alumno.'); const b = $('#panel [type=submit]'); if (b) b.disabled = false; return; }
     let id = a.id;
     if (id) await q(sb.from('alumnos').update(d).eq('id', id));
     else id = (await q(sb.from('alumnos').insert(d).select('id').single())).id;
     await q(sb.from('alumnos_privado').upsert({ alumno_id: id, semaforo: fd.get('semaforo') || null, notas: fd.get('notas').trim() || null }));
     sel = id; closePanel(); toast('Alumno guardado'); await recargar();
+  });
+}
+
+/* ---------- coordinación: panel ---------- */
+function resumenAlumno(a) {
+  const es = encDe(a.id), hechos = new Set(es.map(e => e.tipo)), ult = es[0], hc = histCrit(a.id);
+  const ref = ORDEN.filter(k => TT[k].ob && hechos.has(k)).length, sinRpf = es.filter(e => TT[e.tipo]?.ob && !e.registrado_rpf).length;
+  const dias = ult ? diasDesde(ult.fecha) : null, nx = ORDEN.find(k => !hechos.has(k)), sem = priv[a.id]?.semaforo || '';
+  const alertas = [];
+  if (!ult) alertas.push('Sin encuentros');
+  else if (dias > 30) alertas.push(dias + ' días sin encuentro');
+  if (sinRpf) alertas.push(sinRpf + ' reflexión' + (sinRpf > 1 ? 'es' : '') + ' sin anotar en el formulario');
+  if (sem === 'rojo') alertas.push('Semáforo en rojo');
+  if (!a.pregunta) alertas.push('Sin pregunta registrada');
+  return { es, ult, dias, ref, sinRpf, nx, sem, total: hc.length ? tot(hc.at(-1).crit) : null, nRefl: reflex.filter(r => r.alumno_id === a.id).length, pi: !!props[a.id], alertas };
+}
+function renderPanel() {
+  const lista = filtroPanel === 'todos' ? alumnos : alumnos.filter(a => a.supervisor === filtroPanel);
+  const R = lista.map(a => [a, resumenAlumno(a)]);
+  const refHechas = R.reduce((s, [, r]) => s + r.ref, 0), conAlerta = R.filter(([, r]) => r.alertas.length).length, rojos = R.filter(([, r]) => r.sem === 'rojo').length;
+  const min = R.reduce((s, [, r]) => s + r.es.reduce((t, e) => t + (Number(e.duracion_min) || 0), 0), 0);
+  $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
+  const kpi = (n, t, s) => `<div class="kpi"><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</div>`;
+  const filas = R.sort((x, y) => y[1].alertas.length - x[1].alertas.length || String(x[0].codigo).localeCompare(String(y[0].codigo))).map(([a, r]) => `<tr>
+    <td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button>${a.nombre ? '<br><span class="hint">' + esc(a.nombre) + '</span>' : ''}</td>
+    <td>${esc(nomDoc(a.supervisor))}</td>
+    <td><span class="dot ${esc(r.sem)}"></span> ${esc(SEM[r.sem] || '–')}</td>
+    <td class="n">${r.ref}/3</td>
+    <td>${r.ult ? esc(fcorta(r.ult.fecha)) + '<br><span class="hint">hace ' + r.dias + ' día' + (r.dias === 1 ? '' : 's') + '</span>' : '–'}</td>
+    <td>${r.nx ? esc(TT[r.nx].t) : 'Completo'}</td>
+    <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
+    <td class="n">${r.nRefl}</td>
+    <td>${r.pi ? '✓' : '–'}</td>
+    <td>${r.alertas.length ? r.alertas.map(x => `<span class="alerta">${esc(x)}</span>`).join(' ') : '<span class="hint">Al día</span>'}</td></tr>`).join('');
+  const docFilas = docentes.map(d => { const as = alumnos.filter(a => a.supervisor === d.email), ids = new Set(as.map(a => a.id)), en = encuentros.filter(e => ids.has(e.alumno_id)), u = en.map(e => e.fecha).sort().at(-1);
+    return `<tr><td><b>${esc(d.nombre || '–')}</b><br><span class="hint">${esc(d.email)}</span></td><td>${d.coordinador ? 'Coordinación' : 'Docente'}</td><td class="n">${as.length}</td><td class="n">${en.filter(e => TT[e.tipo]?.ob).length}/${as.length * 3}</td><td>${u ? esc(fcorta(u)) : '–'}</td>
+    <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
+  $('#app').innerHTML = `<div class="solo wide">
+  <section class="card"><h2 style="font-size:28px">Panel de coordinación</h2><p class="hint">Seguimiento de todas las monografías. Tocá el código de un alumno para abrir su registro.</p>
+  <label for="fPanel">Docente</label><select id="fPanel" style="max-width:380px"><option value="todos">Todos los docentes</option>${docentes.map(d => `<option value="${esc(d.email)}" ${filtroPanel === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}</option>`).join('')}</select>
+  <div class="kpis">${kpi(lista.length, 'alumnos')}${kpi(refHechas + '/' + lista.length * 3, 'reflexiones obligatorias realizadas')}${kpi(conAlerta, 'alumnos con alertas', 'ordenados primero en la tabla')}${kpi(rojos, 'en semáforo rojo')}${kpi(hm(min), 'de supervisión', lista.length ? 'promedio ' + hm(min / lista.length) + ' por alumno' : '')}</div></section>
+  <section class="card" style="margin-top:16px"><h3 style="margin:0 0 10px">Alumnos</h3>
+  ${R.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Supervisor</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
+  <p class="hint">“Criterios” es la última estimación orientativa del supervisor, sobre 30. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
+  <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
+  <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Rol</th><th>Alumnos</th><th>Reflexiones obligatorias</th><th>Último encuentro</th><th></th></tr></thead><tbody>${docFilas}</tbody></table></div>
+  <p class="hint">Para que un docente entre: agregalo acá y pedile que abra la página, toque “Crear cuenta” con ese mismo correo y confirme el correo que le llega. Para pasar un alumno a otro docente, abrilo y usá “Editar alumno”.</p></section></div>`;
+}
+function formDocente(d) {
+  d = d || {};
+  openPanel(`<h2>${d.email ? 'Editar docente' : 'Nuevo docente'}</h2><p class="hint">Va a ver y registrar solo a los alumnos que supervise.</p>
+  <label for="de">Correo con el que va a entrar</label><input id="de" name="email" type="email" required value="${esc(d.email)}" ${d.email ? 'readonly' : ''} placeholder="docente@dover.edu.ar">
+  <label for="dn">Nombre</label><input id="dn" name="nombre" required value="${esc(d.nombre)}">
+  <label class="chk"><input type="checkbox" name="coord" ${d.coordinador ? 'checked' : ''}> Coordinación: ve a todos los alumnos y administra docentes</label>${acts}`, async fd => {
+    const x = { email: fd.get('email').trim().toLowerCase(), nombre: fd.get('nombre').trim(), coordinador: fd.get('coord') === 'on' };
+    if (!d.email && alumnos.some(a => a.email === x.email)) { toast('Ese correo es de un alumno.'); const b = $('#panel [type=submit]'); if (b) b.disabled = false; return; }
+    if (d.email) await q(sb.from('docentes').update({ nombre: x.nombre, coordinador: x.coordinador }).eq('email', d.email));
+    else await q(sb.from('docentes').insert(x));
+    closePanel(); toast(d.email ? 'Docente actualizado' : 'Docente agregado. Pedile que cree su cuenta con ese correo.');
+    if (d.email === email && !x.coordinador) { location.reload(); return; }
+    await recargar();
   });
 }
 

@@ -1,11 +1,12 @@
 # Registro de supervisión de Monografías IB (Informática)
 
-Aplicación web para acompañar las Monografías del IB (primera evaluación 2027), con dos roles:
+Aplicación web para acompañar las Monografías del IB (primera evaluación 2027), con tres roles:
 
 | Rol | Qué puede hacer |
 | --- | --- |
-| **Docente** | Registrar alumnos, encuentros, sugerencias, material entregado, qué se pidió en cada encuentro y la estimación de los criterios A a E en cada encuentro (con historial). Ver las reflexiones y la propuesta de pregunta de cada alumno. Generar un informe para el alumno. |
-| **Estudiante** | Ver su avance en los seis encuentros, qué traer al próximo, la evolución de sus criterios con el descriptor de su nivel y qué le falta para subir, y las sugerencias recibidas. Escribir su espacio de reflexión. Completar el formulario “Del área a la pregunta”. Nunca ve el semáforo ni las notas privadas de la docente. |
+| **Coordinación** | Todo lo del docente, para **todos** los alumnos. Además: **panel de coordinación** con el estado de cada monografía (supervisor, semáforo, reflexiones obligatorias, último encuentro, última estimación de criterios y alertas), alta y baja de docentes, y asignación o cambio del supervisor de cada alumno. |
+| **Docente** | Solo sus alumnos (los que tiene asignados como supervisor). Registrar alumnos, encuentros, sugerencias, material entregado, qué se pidió en cada encuentro y la estimación de los criterios A a E en cada encuentro (con historial). Ver las reflexiones y la propuesta de pregunta de cada alumno. Generar un informe para el alumno. |
+| **Estudiante** | Ver su avance en los seis encuentros, qué traer al próximo, la evolución de sus criterios con el descriptor de su nivel y qué le falta para subir, y las sugerencias recibidas. Escribir su espacio de reflexión. Completar el formulario “Del área a la pregunta”. Ve el nombre de su supervisor. Nunca ve el semáforo ni las notas privadas. |
 
 La página se publica gratis con **GitHub Pages** y los datos se guardan en **Supabase**, una base de datos relacional **PostgreSQL** con inicio de sesión.
 
@@ -23,6 +24,7 @@ La página se publica gratis con **GitHub Pages** y los datos se guardan en **Su
 
 ```mermaid
 erDiagram
+    docentes ||--o{ alumnos : supervisa
     alumnos ||--o| alumnos_privado : "datos privados"
     alumnos ||--o{ encuentros : tiene
     alumnos ||--o{ reflexiones : escribe
@@ -33,13 +35,13 @@ erDiagram
     criterios ||--o{ niveles_criterio : "tiene bandas"
 ```
 
-- `alumnos`: correo (con el que inicia sesión), código, nombre, tema y pregunta.
-- `alumnos_privado`: semáforo y notas privadas. Solo la docente la ve.
-- `encuentros`: cada consulta o sesión de reflexión, con lo que se pidió (`pedidos`) y si se registró en el formulario del IB.
+- `docentes`: correo, nombre y si tiene rol de coordinación. Siempre queda al menos una persona de coordinación.
+- `alumnos`: correo (con el que inicia sesión), código, nombre, tema, pregunta y `supervisor` (el correo de su docente).
+- `alumnos_privado`: semáforo y notas privadas. Solo los ven su supervisor y la coordinación.
+- `encuentros`: cada consulta o sesión de reflexión, con lo que se pidió (`pedidos`), si se registró en el formulario del IB y quién la registró (`autor`).
 - `estimaciones`: una fila por criterio en cada encuentro. Así queda el historial (por ejemplo, el criterio A pasa de 0 a 2).
 - `reflexiones` y `propuestas_pi`: lo que escribe el alumno.
 - `tipos_encuentro`, `criterios`, `niveles_criterio`: datos fijos de la guía del IB.
-- `docentes_autorizados`: los correos con rol docente.
 
 ## Instalación paso a paso
 
@@ -51,10 +53,11 @@ erDiagram
 ### 2. Crear las tablas
 1. En el menú de la izquierda, abrí **SQL Editor** → **New query**.
 2. Copiá todo el contenido de `supabase/schema.sql`, pegalo y tocá **Run**.
-3. Al final del archivo hay una línea comentada. En una consulta nueva, ejecutá tu correo de docente:
+3. Al final del archivo hay una línea comentada. En una consulta nueva, cargá a la coordinación:
    ```sql
-   insert into docentes_autorizados (email) values ('tu.correo@colegio.edu.ar');
+   insert into docentes (email, nombre, coordinador) values ('tu.correo@colegio.edu.ar', 'Tu nombre', true);
    ```
+   Al resto de los docentes los agregás después desde la página.
 
 ### 3. Configurar el inicio de sesión
 1. **Authentication → Sign In / Providers → Email**: dejá activado el proveedor Email y **dejá activado “Confirm email”**. Es importante: así nadie puede crear una cuenta con el correo de otra persona.
@@ -72,13 +75,19 @@ erDiagram
 2. En **Source** elegí **Deploy from a branch**, rama `main`, carpeta `/ (root)`, y guardá.
 3. En uno o dos minutos la página queda en `https://patriciacastilla-creator.github.io/monografia/`.
 
-### 6. Primer ingreso de la docente
+### 6. Primer ingreso de la coordinación
 1. Abrí la página, escribí tu correo y una contraseña de 8 caracteres o más, y tocá **Crear cuenta**.
-2. Confirmá el correo que te llega y entrá con **Entrar**. Vas a ver el rol **Docente**.
+2. Confirmá el correo que te llega y entrá con **Entrar**. Vas a ver el rol **Coordinación** y el **Panel de coordinación**.
+
+## Dar de alta a los docentes
+
+1. En **Panel de coordinación → Docentes**, tocá **+ Docente** y cargá su correo y su nombre. Marcá “Coordinación” solo si también tiene que ver a todos los alumnos.
+2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y entra: ve el rol **Docente** y solo a sus alumnos.
+3. Para quitar a un docente, primero reasigná sus alumnos (abrí cada alumno → **Editar alumno** → **Supervisor**). La página no deja quitar a un docente que todavía supervisa alumnos.
 
 ## Dar de alta a los alumnos
 
-1. Como docente, tocá **+ Alumno** y cargá el **correo del alumno**, su código y, si querés, tema y pregunta.
+1. Como docente o coordinación, tocá **+ Alumno**. Si sos docente, el alumno queda a tu cargo; la coordinación elige el supervisor. Cargá el **correo del alumno** y cargá el **correo del alumno**, su código y, si querés, tema y pregunta.
 2. El alumno abre la página, escribe **ese mismo correo**, elige una contraseña y toca **Crear cuenta**. Confirma el correo y entra: verá el rol **Estudiante**.
 3. Si alguien entra con un correo que no está cargado, la página le avisa que su cuenta no está habilitada.
 
@@ -88,9 +97,11 @@ erDiagram
 
 ## Seguridad
 
-- Las reglas de acceso por fila (RLS) están en `supabase/schema.sql`: la docente ve y edita todo; cada estudiante solo ve lo suyo y solo escribe sus reflexiones y su propuesta de pregunta.
+- Las reglas de acceso por fila (RLS) están en `supabase/schema.sql`:
+  - la coordinación ve y edita todo y es la única que administra docentes;
+  - cada docente ve y edita solo a sus alumnos, solo puede crear alumnos a su cargo y no puede pasárselos a otro docente;
+  - cada estudiante solo ve lo suyo y solo escribe sus reflexiones y su propuesta de pregunta.
 - La tabla `alumnos_privado` (semáforo y notas) no tiene ninguna regla que permita leerla a un estudiante.
-- Para agregar otra docente: `insert into docentes_autorizados (email) values ('otra@colegio.edu.ar');`
 - Para quitar el acceso de un alumno, borralo desde la aplicación (se borran sus datos) o cambiá su correo.
 
 ## Límites del plan gratuito
@@ -101,8 +112,13 @@ erDiagram
 ## Consultas útiles para clase
 
 ```sql
--- Evolución de criterios de todos los alumnos
+-- Evolución de criterios de todos los alumnos (incluye el supervisor)
 select * from evolucion_criterios;
+
+-- Alumnos por docente
+select d.nombre, count(a.id) as alumnos
+from docentes d left join alumnos a on a.supervisor = d.email
+group by d.nombre order by d.nombre;
 
 -- Reflexiones obligatorias que falta registrar en el formulario del IB
 select a.codigo, t.nombre, e.fecha
