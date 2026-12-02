@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=4';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +20,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ---------- estado ---------- */
 let rol = null, email = '', TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [];
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {};
 let sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin supervisor'); };
@@ -41,6 +41,7 @@ function msgAuth(e) {
   if (/not confirmed/i.test(m)) return 'Todavía no confirmaste tu correo. Revisá tu bandeja de entrada (y el correo no deseado).';
   if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Usá “Entrar” u “Olvidé mi contraseña”.';
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 8 caracteres.';
+  if (/different from the old/i.test(m)) return 'La contraseña nueva tiene que ser distinta de la provisoria.';
   if (/email rate limit/i.test(m)) return 'No se pudo enviar el correo: ya se mandaron demasiados correos en la última hora. Probá de nuevo en una hora o pedile ayuda a la coordinación.';
   if (/rate limit|too many/i.test(m) || (e && e.status === 429)) return 'Demasiados intentos seguidos. Esperá 5 minutos y probá una sola vez.';
   if (/security purposes.*after (\d+) seconds/i.test(m)) return 'Esperá ' + m.match(/after (\d+) seconds/i)[1] + ' segundos antes de pedir otro correo.';
@@ -89,7 +90,9 @@ $('#bForgot').addEventListener('click', async () => {
 });
 $('#fNewPass').addEventListener('submit', async e => {
   e.preventDefault();
-  try { await q(sb.auth.updateUser({ password: $('#np1').value })); const { data } = await sb.auth.getSession(); toast('Contraseña actualizada'); await entrar(data.session); }
+  const a = $('#np1').value, b = $('#np2').value;
+  if (a !== b) { $('#eNewPass').textContent = 'Las dos contraseñas no coinciden.'; return; }
+  try { await q(sb.auth.updateUser({ password: a, data: { debe_cambiar_clave: false } })); const { data } = await sb.auth.getSession(); toast('Contraseña actualizada'); await entrar(data.session); }
   catch (er) { $('#eNewPass').textContent = msgAuth(er); }
 });
 $('#bLogout').addEventListener('click', async () => { if (piSucio && !confirmarSalir()) return; await sb.auth.signOut(); location.reload(); });
@@ -98,6 +101,10 @@ function confirmarSalir() { toast('Tenés cambios sin guardar en tu pregunta. Gu
 async function entrar(session) {
   if (!session) { show('sLogin'); return; }
   email = session.user.email;
+  if (session.user.user_metadata && session.user.user_metadata.debe_cambiar_clave) {
+    $('#npIntro').textContent = 'Entraste con una clave provisoria. Elegí tu contraseña nueva para seguir.';
+    show('sNewPass'); return;
+  }
   try { rol = await q(sb.rpc('mi_rol')); } catch (e) { fail('No se pudo verificar tu rol. Revisá que el esquema esté cargado en Supabase.'); return; }
   if (!rol) {
     await sb.auth.signOut();
@@ -107,7 +114,7 @@ async function entrar(session) {
   }
   try { await cargar(); } catch (e) { fail('No se pudieron cargar los datos: ' + (e.message || e)); return; }
   email = String(email || '').toLowerCase();
-  $('#roleChip').textContent = { coordinador: 'Coordinación', docente: 'Docente', estudiante: 'Estudiante' }[rol];
+  $('#roleChip').textContent = 'Rol: ' + { coordinador: 'Coordinación', docente: 'Docente', estudiante: 'Estudiante' }[rol];
   $('#appTitle').textContent = esDoc() ? 'Registro de supervisión · Monografía' : 'Mi Monografía';
   tab = esDoc() ? 'seg' : 'avance';
   vista = rol === 'coordinador' ? 'panel' : 'reg';
@@ -147,6 +154,8 @@ async function cargar() {
   reflex = rf;
   props = Object.fromEntries(pp.map(p => [p.alumno_id, p]));
   priv = {};
+  cuentas = {};
+  if (rol === 'coordinador') { try { for (const c of await q(sb.rpc('estado_cuentas'))) cuentas[c.email] = c; } catch (e) { cuentas = null; } }
   if (esDoc()) for (const p of await q(sb.from('alumnos_privado').select('*'))) priv[p.alumno_id] = p;
 }
 async function recargar() { try { await cargar(); render(); } catch (e) { toast('No se pudieron actualizar los datos.'); } }
@@ -297,6 +306,7 @@ document.addEventListener('click', async ev => {
     else if (act === 'newD') formDocente();
     else if (act === 'editD') formDocente(docentes.find(x => x.email === b.dataset.id));
     else if (act === 'delD') { const d = docentes.find(x => x.email === b.dataset.id); if (d) confirmar(`¿Quitar a ${d.nombre || d.email} como docente? Ya no va a poder entrar al registro.`, async () => { await q(sb.from('docentes').delete().eq('email', d.email)); toast('Docente quitado'); await recargar(); }); }
+    else if (act === 'blanq') blanquear(b.dataset.id);
     else if (act === 'newE') formEnc();
     else if (act === 'editE') formEnc(encuentros.find(x => x.id === b.dataset.id));
     else if (act === 'delE') confirmar('¿Borrar este encuentro y su estimación de criterios? No se puede deshacer.', async () => { await q(sb.from('encuentros').delete().eq('id', b.dataset.id)); toast('Encuentro borrado'); await recargar(); });
@@ -313,6 +323,7 @@ function msgDb(e) {
   if (/foreign key/i.test(m) && /docentes/i.test(m)) return 'este docente todavía supervisa alumnos. Reasignalos a otro docente antes de quitarlo.';
   if (/row-level security/i.test(m)) return 'no tenés permiso para hacer ese cambio.';
   if (/duplicate key/i.test(m)) return 'ese correo ya está registrado.';
+  if (/^(Solo la coordinación|Para cambiar tu propia|Ese correo no es|La clave provisoria)/.test(m)) return m;
   return m;
 }
 document.addEventListener('change', e => {
@@ -332,8 +343,8 @@ function closePanel() { $('#ov').hidden = true; $('#panel').innerHTML = ''; onSa
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov' || e.target.dataset.act === 'close') closePanel(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#dlg').hidden) $('#dlg').hidden = true; else if (!$('#ov').hidden) closePanel(); } });
 $('#panel').addEventListener('submit', async e => { e.preventDefault(); if (!onSave) return; const b = $('#panel').querySelector('[type=submit]'); if (b) b.disabled = true; try { await onSave(new FormData($('#panel'))); } catch (err) { toast('No se pudo guardar: ' + msgDb(err)); if (b) b.disabled = false; } });
-function confirmar(t, fn) { $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgYes').onclick = async () => { $('#dlg').hidden = true; try { await fn(); } catch (e) { toast('No se pudo: ' + msgDb(e)); } }; }
-$('#dlgNo').addEventListener('click', () => $('#dlg').hidden = true);
+function confirmar(t, fn) { $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgYes').onclick = async () => { $('#dlg').hidden = true; $('#dlgYes').textContent = 'Borrar'; try { await fn(); } catch (e) { toast('No se pudo: ' + msgDb(e)); } }; }
+$('#dlgNo').addEventListener('click', () => { $('#dlg').hidden = true; $('#dlgYes').textContent = 'Borrar'; });
 $('#panel').addEventListener('change', e => {
   if (e.target.id === 'et') { const g = $('#guiaE'); if (g) g.innerHTML = guiaHTML(e.target.value, null); }
   if (e.target.dataset && e.target.dataset.crit) pintarCrit(e.target.dataset.crit);
@@ -381,6 +392,14 @@ function resumenAlumno(a) {
   if (!a.pregunta) alertas.push('Sin pregunta registrada');
   return { es, ult, dias, ref, sinRpf, nx, sem, total: hc.length ? tot(hc.at(-1).crit) : null, nRefl: reflex.filter(r => r.alumno_id === a.id).length, pi: !!props[a.id], alertas };
 }
+function cuentaHTML(em, propia) {
+  if (cuentas === null) return '<span class="hint">–</span>';
+  const c = cuentas[String(em || '').toLowerCase()];
+  const est = !c ? '<span class="cta no">Sin cuenta</span>' : !c.confirmada ? '<span class="cta pend">Sin confirmar</span>' : c.debe_cambiar ? '<span class="cta pend">Clave provisoria</span>' : '<span class="cta ok">Activa</span>';
+  const ult = c && c.ultimo_ingreso ? `<br><span class="hint">Último ingreso: ${esc(fcorta(c.ultimo_ingreso))}</span>` : '';
+  const btn = propia ? '' : `<br><button class="btn sm" type="button" data-act="blanq" data-id="${esc(em)}" ${c ? '' : 'disabled title="Todavía no creó su cuenta"'}>Blanquear clave</button>`;
+  return est + ult + btn;
+}
 function renderPanel() {
   const lista = filtroPanel === 'todos' ? alumnos : alumnos.filter(a => a.supervisor === filtroPanel);
   const R = lista.map(a => [a, resumenAlumno(a)]);
@@ -398,20 +417,44 @@ function renderPanel() {
     <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
     <td class="n">${r.nRefl}</td>
     <td>${r.pi ? '✓' : '–'}</td>
-    <td>${r.alertas.length ? r.alertas.map(x => `<span class="alerta">${esc(x)}</span>`).join(' ') : '<span class="hint">Al día</span>'}</td></tr>`).join('');
+    <td>${r.alertas.length ? r.alertas.map(x => `<span class="alerta">${esc(x)}</span>`).join(' ') : '<span class="hint">Al día</span>'}</td>
+    <td style="white-space:nowrap">${cuentaHTML(a.email, false)}</td></tr>`).join('');
   const docFilas = docentes.map(d => { const as = alumnos.filter(a => a.supervisor === d.email), ids = new Set(as.map(a => a.id)), en = encuentros.filter(e => ids.has(e.alumno_id)), u = en.map(e => e.fecha).sort().at(-1);
-    return `<tr><td><b>${esc(d.nombre || '–')}</b><br><span class="hint">${esc(d.email)}</span></td><td>${d.coordinador ? 'Coordinación' : 'Docente'}</td><td class="n">${as.length}</td><td class="n">${en.filter(e => TT[e.tipo]?.ob).length}/${as.length * 3}</td><td>${u ? esc(fcorta(u)) : '–'}</td>
+    return `<tr><td><b>${esc(d.nombre || '–')}</b><br><span class="hint">${esc(d.email)}</span></td><td>${d.coordinador ? 'Coordinación' : 'Docente'}</td><td style="white-space:nowrap">${cuentaHTML(d.email, d.email === email)}</td><td class="n">${as.length}</td><td class="n">${en.filter(e => TT[e.tipo]?.ob).length}/${as.length * 3}</td><td>${u ? esc(fcorta(u)) : '–'}</td>
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   $('#app').innerHTML = `<div class="solo wide">
   <section class="card"><h2 style="font-size:28px">Panel de coordinación</h2><p class="hint">Seguimiento de todas las monografías. Tocá el código de un alumno para abrir su registro.</p>
   <label for="fPanel">Docente</label><select id="fPanel" style="max-width:380px"><option value="todos">Todos los docentes</option>${docentes.map(d => `<option value="${esc(d.email)}" ${filtroPanel === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}</option>`).join('')}</select>
   <div class="kpis">${kpi(lista.length, 'alumnos')}${kpi(refHechas + '/' + lista.length * 3, 'reflexiones obligatorias realizadas')}${kpi(conAlerta, 'alumnos con alertas', 'ordenados primero en la tabla')}${kpi(rojos, 'en semáforo rojo')}${kpi(hm(min), 'de supervisión', lista.length ? 'promedio ' + hm(min / lista.length) + ' por alumno' : '')}</div></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 10px">Alumnos</h3>
-  ${R.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Supervisor</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
+  ${R.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Supervisor</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th><th>Cuenta</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
   <p class="hint">“Criterios” es la última estimación orientativa del supervisor, sobre 30. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
   <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
-  <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Rol</th><th>Alumnos</th><th>Reflexiones obligatorias</th><th>Último encuentro</th><th></th></tr></thead><tbody>${docFilas}</tbody></table></div>
-  <p class="hint">Para que un docente entre: agregalo acá y pedile que abra la página, toque “Crear cuenta” con ese mismo correo y confirme el correo que le llega. Para pasar un alumno a otro docente, abrilo y usá “Editar alumno”.</p></section></div>`;
+  <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Rol</th><th>Cuenta</th><th>Alumnos</th><th>Reflexiones obligatorias</th><th>Último encuentro</th><th></th></tr></thead><tbody>${docFilas}</tbody></table></div>
+  <p class="hint">Para que un docente entre: agregalo acá y pedile que abra la página, toque “Crear cuenta” con ese mismo correo y confirme el correo que le llega. Para pasar un alumno a otro docente, abrilo y usá “Editar alumno”.</p>
+  <p class="hint"><b>Cuenta:</b> “Sin cuenta” = todavía no tocó “Crear cuenta”. “Sin confirmar” = no abrió el correo de confirmación (blanquear la clave también confirma la cuenta). “Clave provisoria” = le blanqueaste la clave y todavía no eligió una nueva.</p></section></div>`;
+}
+function claveProvisoria() {
+  const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(10); crypto.getRandomValues(r);
+  return Array.from(r, x => L[x % L.length]).join('');
+}
+function blanquear(em) {
+  const quien = docentes.find(d => d.email === em)?.nombre || alumnos.find(a => a.email === em)?.codigo || em;
+  $('#dlgYes').textContent = 'Blanquear';
+  confirmar(`¿Blanquear la clave de ${quien} (${em})? Su clave actual deja de funcionar y se cierran sus sesiones abiertas. Vas a recibir una clave provisoria para pasarle.`, async () => {
+    const clave = claveProvisoria(), r = await q(sb.rpc('blanquear_clave', { p_email: em, p_clave: clave }));
+    if (r === 'sin_cuenta') { toast(quien + ' todavía no creó su cuenta. Pedile que toque “Crear cuenta” con ' + em + '.'); return; }
+    openPanel(`<h2>Clave provisoria</h2><p class="hint">Para ${esc(quien)} · ${esc(em)}</p>
+    <div class="clave" id="claveProv">${esc(clave)}</div>
+    <div class="acts"><button class="btn" type="button" id="claveCopy">Copiar clave</button><button class="btn" type="button" id="claveMsg">Copiar mensaje para enviar</button></div>
+    <ol class="pasos"><li>Pasale esta clave por un medio privado (en persona o por mensaje directo).</li><li>Entra a la página con su correo y esta clave.</li><li>La página le pide elegir una contraseña nueva. La provisoria deja de servir.</li></ol>
+    <p class="hint">Esta clave no se guarda en ningún lado: copiala antes de cerrar. Si la perdés, blanqueala de nuevo.</p>
+    <div class="pact"><button class="btn pri" type="button" data-act="close">Listo</button></div>`, null);
+    const copiar = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('No se pudo copiar: seleccioná la clave y copiala a mano.'); } };
+    $('#claveCopy').onclick = () => copiar(clave, 'Clave copiada');
+    $('#claveMsg').onclick = () => copiar(`Hola. Te blanqueé la clave del registro de la Monografía.\nEntrá a ${volver()} con tu correo (${em}) y esta clave provisoria: ${clave}\nAl entrar, la página te va a pedir que elijas una contraseña nueva.`, 'Mensaje copiado');
+    await recargar();
+  });
 }
 function formDocente(d) {
   d = d || {};

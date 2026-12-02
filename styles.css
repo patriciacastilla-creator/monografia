@@ -165,3 +165,10 @@ aside select{width:100%}
 .okmsg b{display:block;color:var(--ok);margin-bottom:4px}.okmsg small{color:var(--mute)}
 .okmsg[hidden]{display:none}
 .btn:disabled,.link:disabled{opacity:.55;cursor:progress}
+.cta{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.cta.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.cta.pend{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent)}
+.cta.no{color:var(--mute)}
+.clave{font:600 28px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.08em;padding:16px;margin:14px 0;border:2px dashed var(--acc);border-radius:10px;text-align:center;background:var(--soft);user-select:all;word-break:break-all}
+.pasos{margin:16px 0 8px;padding-left:20px}.pasos li{margin:6px 0}
+.rol{font-size:14px;color:var(--mute);white-space:nowrap}

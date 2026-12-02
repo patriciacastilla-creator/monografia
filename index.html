@@ -6,7 +6,7 @@
 <title>Registro de supervisión · Monografía IB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
 
@@ -28,7 +28,9 @@
 <div id="sNewPass" class="screen center" hidden>
   <form class="gate" id="fNewPass">
     <h1>Nueva contraseña</h1><div class="dial"></div>
+    <p class="note" id="npIntro">Elegí tu contraseña nueva.</p>
     <label for="np1">Contraseña nueva (mínimo 8 caracteres)</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="np2">Repetila</label><input id="np2" type="password" autocomplete="new-password" minlength="8" required>
     <p class="err" id="eNewPass"></p>
     <button class="btn pri" style="width:100%">Guardar</button>
   </form>
@@ -38,7 +40,7 @@
   <header class="bar">
     <div><h1 id="appTitle">Monografía IB</h1><div class="meta" id="meta"></div></div>
     <nav class="vistas" id="nav" hidden></nav>
-    <div class="who"><span class="chip" id="roleChip"></span><button class="btn sm" id="bLogout" type="button">Salir</button></div>
+    <div class="who"><span class="rol" id="roleChip"></span><button class="btn sm" id="bLogout" type="button">Salir</button></div>
   </header>
   <div id="app"></div>
 </div>
@@ -47,6 +49,6 @@
 <div class="dlg" id="dlg" hidden><div class="box"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 </body>
 </html>

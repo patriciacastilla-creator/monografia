@@ -85,6 +85,24 @@ erDiagram
 2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y entra: ve el rol **Docente** y solo a sus alumnos.
 3. Para quitar a un docente, primero reasigná sus alumnos (abrí cada alumno → **Editar alumno** → **Supervisor**). La página no deja quitar a un docente que todavía supervisa alumnos.
 
+## Blanquear claves y ver el estado de las cuentas
+
+En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una columna **Cuenta**:
+
+| Estado | Qué significa |
+| --- | --- |
+| Sin cuenta | Todavía no tocó “Crear cuenta”. |
+| Sin confirmar | Creó la cuenta pero no abrió el correo de confirmación. |
+| Clave provisoria | Se le blanqueó la clave y todavía no eligió una nueva. |
+| Activa | Todo en orden (muestra el último ingreso). |
+
+**Blanquear clave** (solo coordinación):
+1. Tocá **Blanquear clave** en la fila de la persona y confirmá.
+2. La página genera una **clave provisoria** de 10 caracteres. Copiala, o copiá el mensaje listo para enviar, y pasásela por un medio privado.
+3. La persona entra con su correo y esa clave, y la página le pide elegir una contraseña nueva.
+
+Blanquear la clave también **confirma la cuenta** y **cierra sus sesiones abiertas**. Sirve cuando no llega el correo de confirmación. Tu propia clave no se blanquea desde acá: usá “Olvidé mi contraseña”.
+
 ## Dar de alta a los alumnos
 
 1. Como docente o coordinación, tocá **+ Alumno**. Si sos docente, el alumno queda a tu cargo; la coordinación elige el supervisor. Cargá el **correo del alumno** y cargá el **correo del alumno**, su código y, si querés, tema y pregunta.

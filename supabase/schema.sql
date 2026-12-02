@@ -200,6 +200,62 @@ $$;
 revoke all on function mi_email(), es_docente(), es_coordinador(), supervisa(uuid), mi_alumno(), mi_rol() from public, anon;
 grant execute on function mi_email(), es_docente(), es_coordinador(), supervisa(uuid), mi_alumno(), mi_rol() to authenticated;
 
+-- ---------------------------------------------------------------------
+-- Cuentas: estado y blanqueo de clave (solo coordinación)
+-- ---------------------------------------------------------------------
+
+-- Estado de la cuenta de cada docente y alumno del registro.
+create or replace function estado_cuentas()
+returns table (email text, confirmada boolean, ultimo_ingreso timestamptz, debe_cambiar boolean)
+language plpgsql stable security definer set search_path = public, auth as $$
+begin
+  if not es_coordinador() then
+    raise exception 'Solo la coordinación puede ver el estado de las cuentas';
+  end if;
+  return query
+    select lower(u.email)::text, u.email_confirmed_at is not null, u.last_sign_in_at,
+           coalesce((u.raw_user_meta_data ->> 'debe_cambiar_clave')::boolean, false)
+    from auth.users u
+    where lower(u.email) in (select d.email from docentes d union select lower(a.email) from alumnos a);
+end $$;
+
+-- Pone una clave provisoria, confirma la cuenta, cierra sus sesiones
+-- abiertas y obliga a elegir una clave nueva al entrar.
+-- Devuelve 'ok' o 'sin_cuenta' (la persona todavía no tocó "Crear cuenta").
+create or replace function blanquear_clave(p_email text, p_clave text) returns text
+language plpgsql volatile security definer set search_path = public, extensions, auth as $$
+declare v_id uuid;
+begin
+  if not es_coordinador() then
+    raise exception 'Solo la coordinación puede blanquear claves';
+  end if;
+  if lower(p_email) = mi_email() then
+    raise exception 'Para cambiar tu propia clave usá “Olvidé mi contraseña”';
+  end if;
+  if not exists (select 1 from docentes where email = lower(p_email))
+     and not exists (select 1 from alumnos where lower(email) = lower(p_email)) then
+    raise exception 'Ese correo no es de un docente ni de un alumno del registro';
+  end if;
+  if length(coalesce(p_clave, '')) < 8 then
+    raise exception 'La clave provisoria debe tener al menos 8 caracteres';
+  end if;
+  update auth.users
+     set encrypted_password = crypt(p_clave, gen_salt('bf', 10)),
+         email_confirmed_at = coalesce(email_confirmed_at, now()),
+         raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || '{"debe_cambiar_clave": true}'::jsonb,
+         updated_at = now()
+   where lower(email) = lower(p_email)
+  returning id into v_id;
+  if v_id is null then
+    return 'sin_cuenta';
+  end if;
+  delete from auth.sessions where user_id = v_id;
+  return 'ok';
+end $$;
+
+revoke all on function estado_cuentas(), blanquear_clave(text, text) from public, anon;
+grant execute on function estado_cuentas(), blanquear_clave(text, text) to authenticated;
+
 -- Siempre tiene que quedar al menos un coordinador.
 create or replace function cuidar_coordinador() returns trigger
 language plpgsql as $$
