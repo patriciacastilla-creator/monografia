@@ -414,3 +414,7 @@ ul.cvlist li.mal{color:var(--bad)}ul.cvlist li.ok{color:var(--ink)}
 .crit-ed{margin-top:16px}.banda-ed{border-left:3px solid var(--line);padding:4px 0 10px 12px;margin:10px 0}
 .lbl-b{font-weight:600;margin:14px 0 0}
 input[readonly],textarea[readonly]{background:var(--soft);color:var(--mute)}
+
+/* Los óvalos (estados) no se achican más que su texto; si no hay lugar, bajan de línea. */
+.cta{flex-shrink:0;max-width:100%}
+.critrep header,.docrep header,.asigrep header,.prev,.cprev{flex-wrap:wrap}
