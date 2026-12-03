@@ -394,3 +394,15 @@ ul.entregas li:first-child{border-top:0}
 ul.bandas{list-style:none;margin:0;padding:0}ul.bandas li{padding:4px 0;font-size:14px;line-height:1.5}
 .abajo{display:flex;align-items:flex-end}
 details.hist ul{padding-left:18px}
+
+/* ---- etapa 5: administración en pestañas ---- */
+.tabs.adm{margin-top:16px;position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0}
+.pend{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:12px 16px;background:var(--soft)}
+.pend h3{margin:0 0 6px;font-size:16px}.pend ul{list-style:none;margin:0;padding:0}
+.pend li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;padding:8px 0;border-top:1px solid var(--line)}.pend li:first-child{border-top:0}
+.bloquebar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0}
+input.selA{width:24px;height:24px}
+.cod{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+ul.cvlist{list-style:none;margin:8px 0 0;padding:0;max-height:260px;overflow:auto}ul.cvlist li{padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+ul.cvlist li.mal{color:var(--bad)}ul.cvlist li.ok{color:var(--ink)}
+.opt-doc{padding:8px 0;border-top:1px solid var(--line);margin:0;min-height:44px}.opt-doc.no{color:var(--mute)}

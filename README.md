@@ -230,3 +230,13 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 - **Prórroga individual**: el docente o la coordinación la da con fecha y motivo; queda en el historial y deja al alumno en **Crítico** hasta que entrega.
 - **Proponer fechas**: en *Fechas límite*, con el inicio y la entrega final, la página reparte los encuentros según el modelo de supervisión del IB.
 - **Aviso sin encuentros**: días sin encuentros ajustables en *Reglas del estado* (pasa a Aceptable).
+
+## Etapa 5 (`supabase/etapa5.sql`)
+
+- **Administración en pestañas**: Docentes · Alumnos · Promociones · Reglas, con una lista de **Pendientes** arriba (docentes sin asignaturas, alumnos sin docente, asignatura o promoción, promociones sin fechas límite, datos de prueba).
+- **Alumnos** en Administración: alta (**+ Alumno**), **Cargar varios** (pegar una lista: correo; código; asignatura; promoción; docente, con revisión antes de guardar), editar, borrar, blanquear clave y **asignar docente a varios** marcados.
+- **Cupo**: arranca en 1 y la coordinación lo cambia en *Editar* docente.
+- **Promociones**: editar el nombre.
+- **Carga en el IB**: estado por alumno (Sin empezar, En curso, Listo para enviar, Enviado); lo actualiza el docente en la ficha y se ve en Reportes.
+- **Descargar planilla** (Reportes): Excel con todos los alumnos.
+- **Borrar datos de prueba** desde Pendientes.

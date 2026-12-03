@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=19';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +21,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -321,7 +321,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc, ci] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -340,8 +340,9 @@ async function cargar() {
     q(sb.from('configuracion').select('*')),
     q(sb.from('entregas').select('*')),
     q(sb.from('calificaciones_previstas').select('*').order('creado')),
-    q(sb.from('marcos_evaluacion').select('*'))]);
-  entregas = et; previstas = cp; marcos = mc;
+    q(sb.from('marcos_evaluacion').select('*')),
+    q(sb.from('carga_ib').select('*'))]);
+  entregas = et; previstas = cp; marcos = mc; cargas = ci;
   docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag; plazos = pz;
   const um = cf.find(x => x.clave === 'umbrales_estado'); if (um && um.valor) U = { ...U, ...um.valor };
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
@@ -510,7 +511,7 @@ function recordatorioAlumnoHTML(a) {
 }
 function plazosAlumnoHTML(a) {
   const ps = plazosDe(a); if (!ps.length) return '';
-  return `<section class="card agenda" style="margin-top:16px"><h2 class="h3">Fechas límite de tu promoción · ${esc(nomPromo(a.promocion))}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Tu docente agenda el día exacto.</p>
+  return `<section class="card agenda" style="margin-top:16px"><h2 class="h3">Fechas límite de tu promoción · ${esc(nomPromo(a.promocion))}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Tu docente agenda el día exacto. Carga en el sistema del IB: <b>${esc(ESTADOS_IB[cargaDe(a.id)])}</b>.</p>
   <ul class="plazos">${ps.map(p => { const n = diasHasta(p.fecha + 'T12:00:00'), h = hechoHito(a, p.hito), pr = conProrroga(a, p.hito); return `<li><span>${esc(nomHito(p.hito))}${TT[p.hito]?.ob ? ' <span class="chip">Obligatoria</span>' : ''}</span><span class="hint">${esc(fcorta(p.fecha))}</span>${h ? `<span class="cta ok">${esEntrega(p.hito) ? 'Entregado' : 'Hecho'}</span>` : pr ? `<span class="cta mal">Prórroga hasta el ${esc(fcorta(pr.prorroga))}</span>` : n < 0 ? `<span class="cta mal">Venció hace ${-n} día${n === -1 ? '' : 's'}</span>` : n <= U.aviso_dias ? `<span class="cta pend">${n === 0 ? 'Vence hoy' : 'Faltan ' + n + ' día' + (n === 1 ? '' : 's')}</span>` : '<span class="cta no">Pendiente</span>'}</li>`; }).join('')}</ul></section>`;
 }
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
@@ -646,7 +647,8 @@ function entregasHTML(a) {
       : `<button class="btn sm pri" type="button" data-act="entReg" data-id="${esc(a.id)}" data-k="${k}">Registrar entrega</button> <button class="btn sm" type="button" data-act="entPro" data-id="${esc(a.id)}" data-k="${k}">${pr ? 'Cambiar prórroga' : 'Dar prórroga'}</button>${pr ? ` <button class="btn sm" type="button" data-act="entProQ" data-id="${esc(a.id)}" data-k="${k}">Quitar prórroga</button>` : ''}`;
     return `<li><div class="ent-t"><b>${esc(nomHito(k))}</b><span class="hint">${p ? 'Fecha límite: ' + esc(fcorta(p.fecha)) : 'La promoción no tiene fecha límite para esta entrega'}${pr && pr.motivo ? ' · Motivo de la prórroga: ' + esc(pr.motivo) : ''}</span></div>${estado}<div class="ent-b">${bot}</div></li>`;
   };
-  return `<section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Entregas</h3><p class="hint">El borrador completo lo comentás una sola vez. La versión final la leés antes de la entrevista final. Una prórroga deja al alumno en Crítico hasta que entrega.</p><ul class="entregas">${Object.keys(HITO_EXTRA).map(fila).join('')}</ul></section>`;
+  const ib = cargaDe(a.id), filaIB = `<li><div class="ent-t"><label for="cib_${esc(a.id)}" style="margin:0"><b>Carga en el sistema del IB</b></label><span class="hint">El estado de la monografía en el sistema de carga de trabajos del IB.</span></div><select id="cib_${esc(a.id)}" class="cargaIB" data-id="${esc(a.id)}" style="max-width:220px">${Object.entries(ESTADOS_IB).map(([k, t]) => `<option value="${k}" ${ib === k ? 'selected' : ''}>${t}</option>`).join('')}</select></li>`;
+  return `<section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Entregas</h3><p class="hint">El borrador completo lo comentás una sola vez. La versión final la leés antes de la entrevista final. Una prórroga deja al alumno en Crítico hasta que entrega.</p><ul class="entregas">${Object.keys(HITO_EXTRA).map(fila).join('')}${filaIB}</ul></section>`;
 }
 function formEntrega(a, k) {
   openPanel(`<h2>Registrar entrega</h2><p class="hint">${esc(a.codigo)} · ${esc(nomHito(k))}</p>
@@ -750,7 +752,7 @@ function renderPerfil() {
   $('#app').innerHTML = `<div class="solo"><section class="card perfil">
   <h2 style="font-size:28px">Mi perfil</h2><p class="hint">${esc(d.nombre || email)} · ${esc(email)}</p>
   <h3>Monografías que puedo seguir</h3>
-  <p class="hint">Contá a todos tus alumnos de Monografía: el seguimiento dura los dos años del Programa del Diploma. La coordinación no te asigna más alumnos que este número.</p>
+  <p class="hint">Contá a todos tus alumnos de Monografía: el seguimiento dura los dos años del Programa del Diploma. La coordinación no te asigna más alumnos que este número, y también lo puede ajustar.</p>
   <div class="cupo"><label for="miCupo">Cantidad (de 1 a 10)</label><div class="fila"><input id="miCupo" type="number" inputmode="numeric" min="1" max="10" step="1" value="${d.cupo ?? ''}" aria-describedby="feCupo hCupo"><button class="btn pri" type="button" data-act="guardarCupo">Guardar</button></div>
   <p class="ferr" id="feCupo" role="alert"></p>
   <p class="hint" id="hCupo">${d.cupo == null ? '' : `Tenés ${n} alumno${n === 1 ? '' : 's'} asignado${n === 1 ? '' : 's'}: te ${d.cupo - n === 1 ? 'queda 1 lugar' : 'quedan ' + Math.max(0, d.cupo - n) + ' lugares'}.`}</p></div>
@@ -815,6 +817,8 @@ document.addEventListener('click', async ev => {
   if (cb) { verComo(cb.dataset.como); return; }
   const fe = ev.target.closest('[data-fest]');
   if (fe) { filtroEstado = fe.dataset.fest; render(); return; }
+  const atb = ev.target.closest('[data-atab]');
+  if (atb) { adminTab = atb.dataset.atab; vista = 'panel'; render(); const h = document.getElementById('admTabs'); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start' }); const bt = h && h.querySelector('.on'); if (bt) bt.focus(); return; }
   const vb = ev.target.closest('[data-vista]');
   if (vb) { vista = vb.dataset.vista; render(); window.scrollTo({ top: 0 }); return; }
   const ab = ev.target.closest('[data-abrir]');
@@ -822,7 +826,7 @@ document.addEventListener('click', async ev => {
   const r = ev.target.closest('.rail button');
   if (r) { sel = r.dataset.id; tab = 'seg'; render(); window.scrollTo({ top: 0 }); return; }
   const b = ev.target.closest('[data-act]'); if (!b || b.closest('#panel') || b.closest('#dlg')) return;
-  const act = b.dataset.act, a = esDoc() ? alumnos.find(x => x.id === sel) : alumnoActual();
+  const act = b.dataset.act, a = (b.dataset.id && alumnos.find(x => x.id === b.dataset.id)) || (esDoc() ? alumnos.find(x => x.id === sel) : alumnoActual());
   if (como && como.rol === 'estudiante' && ['saveR', 'editR', 'delR', 'savePI', 'aplicarMet'].includes(act)) { toast('Vista previa: solo el alumno puede escribir acá.'); return; }
   if (act === 'guardarCupo' && como && email !== emailReal) { toast('Vista previa: el cupo lo indica cada docente desde su cuenta.'); return; }
   try {
@@ -839,6 +843,12 @@ document.addEventListener('click', async ev => {
     else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'critP') formCriterios(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'editP') formEditPromo(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'cargaVarios') formCargaVarios();
+    else if (act === 'asigBloque') formAsignarBloque();
+    else if (act === 'selTodos') { const ids = [...document.querySelectorAll('.selA')].map(x => x.dataset.id); const todos = ids.every(i => selA.has(i)); ids.forEach(i => todos ? selA.delete(i) : selA.add(i)); render(); }
+    else if (act === 'borrarPrueba') { $('#dlgYes').textContent = 'Borrar'; confirmar('¿Borrar los alumnos de prueba (correos que terminan en .prueba@example.com) y el “Docente de prueba”, con todos sus encuentros? No se puede deshacer.', async () => { const n = await q(sb.rpc('borrar_datos_prueba')); toast('Datos de prueba borrados: ' + (n || 0) + (n === 1 ? ' alumno' : ' alumnos')); await recargar(); }); }
+    else if (act === 'exportar') exportarPlanilla();
     else if (act === 'prevCargar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formPrevista(al); }
     else if (act === 'entReg') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formEntrega(al, b.dataset.k); }
     else if (act === 'entPro') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formProrroga(al, b.dataset.k); }
@@ -1156,25 +1166,184 @@ function renderPanel() {
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${n ? `<button class="btn sm" type="button" data-act="traspaso" data-id="${esc(d.email)}">Traspasar alumnos</button> ` : ''}${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   const sinDoc = alumnos.filter(a => !a.supervisor).length, libres = docentes.reduce((t, d) => t + (d.cupo == null ? 0 : Math.max(0, d.cupo - activosDe(d.email))), 0);
   const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length, pz = plazos.filter(x => x.promocion === p.codigo).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))), prox = pz.find(x => diasHasta(x.fecha + 'T12:00:00') >= 0);
-    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
-  const cuentaFilas = alumnos.slice().sort((x, y) => String(x.codigo).localeCompare(String(y.codigo))).map(a => `<tr><td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button><br><span class="hint">${esc(a.email)}</span></td><td>${a.supervisor ? esc(nomDoc(a.supervisor)) : '<span class="alerta">Sin docente</span>'}</td><td>${a.promocion ? esc(nomPromo(a.promocion)) : '–'}</td><td style="white-space:nowrap">${cuentaHTML(a.email, false)}</td></tr>`).join('');
+    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editP" data-id="${esc(p.codigo)}">Editar</button> <button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
   $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
-  $('#app').innerHTML = `<div class="solo wide">
-  <section class="card"><h2 style="font-size:28px">Administración</h2><p class="hint">Docentes, cuentas, promociones y reglas. Para ver cómo van los alumnos, andá a “Reportes”.</p>
-  <div class="kpis">${kpi(docentes.length, 'docentes')}${kpi(sinDoc, 'alumnos sin docente', sinDoc ? 'asignalos desde Registro de alumnos' : '')}${kpi(libres, 'lugares libres', 'suma del cupo de los docentes')}${kpi(docentes.filter(d => d.cupo == null).length, 'docentes sin cupo cargado')}</div></section>
-  <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
-  <p class="hint">El cupo lo indica cada docente en “Mi perfil”. Cuentan los alumnos de promociones en curso.</p>
+  const TABS = [['docentes', 'Docentes'], ['alumnos', 'Alumnos'], ['promociones', 'Promociones'], ['reglas', 'Reglas']];
+  if (!TABS.some(t => t[0] === adminTab)) adminTab = 'docentes';
+  let cuerpo = '';
+  if (adminTab === 'docentes') cuerpo = `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
+  <p class="hint">El cupo arranca en 1. Lo podés cambiar en “Editar”, y cada docente también desde “Mi perfil”. Cuentan los alumnos de promociones en curso.</p>
   <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Asignaturas</th><th>Cupo</th><th>Asignados</th><th>Estado</th><th>Cuenta</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${docFilas}</tbody></table></div>
-  <p class="hint">Para que un docente ingrese: agregalo acá con su nombre y apellido y sus asignaturas, y pedile que abra la página, toque “Crear cuenta” con ese mismo correo e indique su cupo en “Mi perfil”. Para pasar un alumno a otro docente, abrilo y usá “Editar alumno”, o usá “Traspasar alumnos”.</p>
-  <p class="hint"><b>Cuenta:</b> “Sin cuenta” = todavía no tocó “Crear cuenta”. “Sin confirmar” = no abrió el correo de confirmación (blanquear la clave también confirma la cuenta). “Clave provisoria” = le blanqueaste la clave y todavía no eligió una nueva.</p></section>
-  <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Cuentas de alumnos</h3><p class="hint">Desde acá podés blanquear la clave de un alumno. Para cargar o editar alumnos, usá “Registro de alumnos”.</p>
-  ${alumnos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Docente</th><th>Promoción</th><th>Cuenta</th></tr></thead><tbody>${cuentaFilas}</tbody></table></div>` : '<p class="hint">Todavía no hay alumnos cargados.</p>'}</section>
-  <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Promociones</h3><button class="btn" type="button" data-act="newP">+ Promoción</button></div>
+  <p class="hint">Para que un docente ingrese: agregalo acá con su nombre y apellido, sus asignaturas y su cupo, y pedile que abra la página y toque “Crear cuenta” con ese mismo correo.</p>
+  <p class="hint"><b>Cuenta:</b> “Sin cuenta” = todavía no tocó “Crear cuenta”. “Sin confirmar” = no abrió el correo de confirmación (blanquear la clave también confirma la cuenta). “Clave provisoria” = le blanqueaste la clave y todavía no eligió una nueva.</p></section>`;
+  else if (adminTab === 'alumnos') cuerpo = alumnosAdminHTML();
+  else if (adminTab === 'promociones') cuerpo = `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Promociones</h3><button class="btn" type="button" data-act="newP">+ Promoción</button></div>
   <p class="hint">Al finalizar una promoción, sus alumnos dejan de ocupar lugar en el cupo de sus docentes. Los registros se conservan.</p>
-  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Criterios</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>
-  ${reglasHTML()}</div>`;
+  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Criterios</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>`;
+  else cuerpo = reglasHTML();
+  $('#app').innerHTML = `<div class="solo wide">
+  <section class="card"><h2 style="font-size:28px">Administración</h2><p class="hint">Docentes, alumnos, promociones y reglas. Para ver cómo van los alumnos, andá a “Reportes”.</p>
+  <div class="kpis">${kpi(docentes.length, 'docentes')}${kpi(alumnos.length, 'alumnos')}${kpi(sinDoc, 'alumnos sin docente')}${kpi(libres, 'lugares libres', 'suma del cupo de los docentes')}</div>
+  ${pendientesHTML()}</section>
+  <div class="tabs adm" id="admTabs" role="group" aria-label="Secciones de Administración">${TABS.map(([k, t]) => `<button type="button" data-atab="${k}" class="${adminTab === k ? 'on' : ''}" aria-pressed="${adminTab === k}">${t}</button>`).join('')}</div>
+  ${cuerpo}</div>`;
   etiquetarTablas();
 }
+
+/* ---------- administración: pendientes ---------- */
+const esPrueba = a => /\.prueba@example\.com$/.test(a.email || '');
+function pendientesHTML() {
+  const P = [], pl = (n, s, p) => n + ' ' + (n === 1 ? s : p);
+  const sinAsigD = docentes.filter(d => !(docAsig[d.email] || new Set()).size && !d.coordinador);
+  if (sinAsigD.length) P.push([pl(sinAsigD.length, 'docente sin asignaturas', 'docentes sin asignaturas') + ': ' + sinAsigD.map(d => d.nombre || d.email).join(', '), 'docentes']);
+  const reales = alumnos.filter(a => !esPrueba(a));
+  const sd = reales.filter(a => !a.supervisor); if (sd.length) P.push([pl(sd.length, 'alumno sin docente', 'alumnos sin docente'), 'alumnos']);
+  const sa = reales.filter(a => !a.asignatura1); if (sa.length) P.push([pl(sa.length, 'alumno sin asignatura', 'alumnos sin asignatura'), 'alumnos']);
+  const sp = reales.filter(a => !a.promocion); if (sp.length) P.push([pl(sp.length, 'alumno sin promoción', 'alumnos sin promoción'), 'alumnos']);
+  const pf = promos.filter(p => !p.finalizada && !plazos.some(x => x.promocion === p.codigo)); if (pf.length) P.push([pf.map(p => p.nombre).join(', ') + ' sin fechas límite', 'promociones']);
+  const nPrueba = alumnos.filter(esPrueba).length, dPrueba = docentes.some(d => d.email === 'docente.prueba@example.com');
+  const prueba = nPrueba || dPrueba ? `<li><span>Hay datos de prueba: ${pl(nPrueba, 'alumno', 'alumnos')}${dPrueba ? ' y el “Docente de prueba”' : ''}.</span><button class="btn sm del" type="button" data-act="borrarPrueba">Borrar datos de prueba</button></li>` : '';
+  if (!P.length && !prueba) return '<p class="okmsg" style="margin-top:14px">Todo configurado: no hay pendientes.</p>';
+  return `<div class="pend"><h3>Pendientes</h3><ul>${P.map(([t, k]) => `<li><span>${esc(t)}</span><button class="btn sm" type="button" data-atab="${k}">Resolver</button></li>`).join('')}${prueba}</ul></div>`;
+}
+
+/* ---------- administración: alumnos ---------- */
+const ESTADOS_IB = { sin_empezar: 'Sin empezar', en_curso: 'En curso', listo: 'Listo para enviar', enviado: 'Enviado' };
+const cargaDe = id => (cargas.find(x => x.alumno_id === id) || {}).estado || 'sin_empezar';
+const chipIB = e => `<span class="cta ${e === 'enviado' ? 'ok' : e === 'listo' ? 'pend' : 'no'}">${esc(ESTADOS_IB[e])}</span>`;
+function alumnosAdminHTML() {
+  for (const id of [...selA]) if (!alumnos.some(a => a.id === id)) selA.delete(id);
+  const L = alumnos.slice().sort((x, y) => String(x.codigo).localeCompare(String(y.codigo)));
+  const filas = L.map(a => `<tr><td><input type="checkbox" class="selA" data-id="${esc(a.id)}" ${selA.has(a.id) ? 'checked' : ''} aria-label="Marcar a ${esc(a.codigo)}"></td>
+    <td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button><br><span class="hint">${esc(a.email)}</span></td>
+    <td>${a.supervisor ? esc(nomDoc(a.supervisor)) : '<span class="alerta">Sin docente</span>'}</td>
+    <td>${a.asignatura1 ? esc(descAsig(a)) : '<span class="alerta">Sin definir</span>'}</td>
+    <td>${a.promocion ? esc(nomPromo(a.promocion)) : '<span class="alerta">Sin promoción</span>'}</td>
+    <td>${chipIB(cargaDe(a.id))}</td>
+    <td style="white-space:nowrap">${cuentaHTML(a.email, false)}</td>
+    <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editA" data-id="${esc(a.id)}">Editar</button> <button class="btn sm del" type="button" data-act="delA" data-id="${esc(a.id)}">Borrar</button></td></tr>`).join('');
+  return `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Alumnos</h3><div class="acts"><button class="btn acc" type="button" data-act="newA">+ Alumno</button><button class="btn" type="button" data-act="cargaVarios">Cargar varios</button></div></div>
+  <p class="hint">Marcá alumnos para asignarles un docente juntos. “Carga en el IB” lo actualiza el docente en la ficha del alumno.</p>
+  <div class="bloquebar"><button class="btn sm" type="button" data-act="selTodos">${L.length && L.every(a => selA.has(a.id)) ? 'Desmarcar todos' : 'Marcar todos'}</button><span class="hint" id="nSel" role="status">${selA.size ? selA.size + ' marcado' + (selA.size === 1 ? '' : 's') : 'Ninguno marcado'}</span><button class="btn sm pri" type="button" data-act="asigBloque" id="bAsigB" ${selA.size ? '' : 'disabled'}>Asignar docente a los marcados</button></div>
+  ${L.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th><span class="sr">Marcar</span></th><th>Alumno</th><th>Docente</th><th>Asignatura</th><th>Promoción</th><th>Carga en el IB</th><th>Cuenta</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">Todavía no hay alumnos. Usá “+ Alumno” o “Cargar varios”.</p>'}</section>`;
+}
+document.addEventListener('change', e => {
+  const c = e.target.closest && e.target.closest('.selA');
+  if (c) { c.checked ? selA.add(c.dataset.id) : selA.delete(c.dataset.id); const n = $('#nSel'), bb = $('#bAsigB'); if (n) n.textContent = selA.size ? selA.size + ' marcado' + (selA.size === 1 ? '' : 's') : 'Ninguno marcado'; if (bb) bb.disabled = !selA.size; return; }
+  const ib = e.target.closest && e.target.closest('.cargaIB');
+  if (ib) { (async () => { try { await q(sb.from('carga_ib').upsert({ alumno_id: ib.dataset.id, estado: ib.value })); toast('Carga en el IB: ' + ESTADOS_IB[ib.value]); await recargar(); } catch (er) { toast(msgDb(er)); } })(); }
+});
+
+function formEditPromo(p) {
+  if (!p) return;
+  openPanel(`<h2>Editar promoción</h2><label for="epn">Nombre</label><input id="epn" name="nombre" required maxlength="40" value="${esc(p.nombre)}"><p class="hint">Cambia el nombre que se ve en toda la página. Los alumnos, fechas y criterios de la promoción no cambian.</p>${acts}`, async fd => {
+    const nombre = fd.get('nombre').trim();
+    if (promos.some(x => x.codigo !== p.codigo && x.nombre.toLowerCase() === nombre.toLowerCase())) { toast('Ya hay una promoción con ese nombre.'); const b = $('#panel [type=submit]'); if (b) b.disabled = false; return; }
+    await q(sb.from('promociones').update({ nombre }).eq('codigo', p.codigo)); closePanel(); toast('Promoción actualizada'); await recargar();
+  });
+}
+
+/* ---------- cargar varios alumnos ---------- */
+const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+function leerLista(txt) {
+  const filas = String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const out = [], vistos = new Set(), extra = {};
+  for (const [i, l] of filas.entries()) {
+    const c = (l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : l.split(',')).map(x => x.trim());
+    if (i === 0 && /correo|mail/i.test(c[0])) continue;
+    const [em0, cod, asi, pro, doc] = c, em = (em0 || '').toLowerCase(), err = [];
+    const r = { n: i + 1, email: em, codigo: cod || '', err };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) err.push('correo no válido');
+    else if (vistos.has(em)) err.push('correo repetido en la lista');
+    else if (alumnos.some(a => a.email === em)) err.push('ya está cargado');
+    else if (docentes.some(d => d.email === em)) err.push('es el correo de un docente');
+    vistos.add(em);
+    if (!r.codigo) err.push('falta el código');
+    if (asi) { const x = asigs.find(a => norm(a.codigo) === norm(asi) || norm(a.nombre) === norm(asi)); if (x) r.asignatura1 = x.codigo; else err.push(`no conozco la asignatura “${asi}”`); }
+    if (pro) { const x = promos.find(p => norm(p.nombre) === norm(pro) || norm(p.codigo) === norm(pro)); if (!x) err.push(`no conozco la promoción “${pro}”`); else if (x.finalizada) err.push('la promoción está finalizada'); else r.promocion = x.codigo; }
+    if (doc) {
+      const d = docentes.find(x => norm(x.email) === norm(doc) || norm(x.nombre) === norm(doc));
+      if (!d) err.push(`no conozco al docente “${doc}”`);
+      else if (!r.asignatura1) err.push('para asignar docente, poné la asignatura');
+      else if (!cubreDoc(d.email, r.asignatura1, null)) err.push(`${d.nombre || d.email} no supervisa ${nomAsig(r.asignatura1)}`);
+      else if (d.cupo == null || activosDe(d.email) + (extra[d.email] || 0) >= d.cupo) err.push(`${d.nombre || d.email} no tiene lugar en su cupo`);
+      else { r.supervisor = d.email; if (!err.length) extra[d.email] = (extra[d.email] || 0) + 1; }
+    }
+    out.push(r);
+  }
+  return out;
+}
+function formCargaVarios() {
+  openPanel(`<h2>Cargar varios alumnos</h2><p class="hint">Pegá una fila por alumno, con las columnas separadas por tabulación (copiando desde una planilla), punto y coma o coma:</p>
+  <p class="cod">correo; código; asignatura; promoción; docente</p>
+  <p class="hint">Solo el correo y el código son obligatorios. La asignatura y la promoción van por nombre (“Informática”, “Mayo 2027”); el docente, por correo o nombre. Se cargan como monografía centrada en una asignatura que el alumno cursa; si es interdisciplinaria, editala después.</p>
+  <label for="cvT">Lista de alumnos</label><textarea id="cvT" name="t" rows="8" required placeholder="rocio@dover.edu.ar; Alumno 01; Informática; Mayo 2027; p.castilla@dover.edu.ar"></textarea>
+  <button class="btn" type="button" id="cvRev">Revisar la lista</button><div id="cvPrev" role="status"></div>
+  <div class="pact"><button class="btn" type="button" data-act="close">Cancelar</button><button class="btn pri" type="submit">Guardar los que están bien</button></div>`, async fd => {
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    const R = leerLista(fd.get('t')), ok = R.filter(r => !r.err.length);
+    if (!ok.length) { pintarLista(R); reactivar(); return; }
+    const bien = [], mal = [];
+    for (const r of ok) {
+      try { await q(sb.from('alumnos').insert({ email: r.email, codigo: r.codigo, promocion: r.promocion || null, itinerario: r.asignatura1 ? 'asignatura' : null, asignatura1: r.asignatura1 || null, cursa1: r.asignatura1 ? true : null, supervisor: r.supervisor || null })); bien.push(r.codigo); }
+      catch (e) { mal.push(r.codigo + ': ' + msgDb(e)); }
+    }
+    closePanel(); toast(`Cargados: ${bien.length}${R.length - ok.length ? ` · con errores, sin cargar: ${R.length - ok.length}` : ''}${mal.length ? ' · No se pudo: ' + mal.join('; ') : ''}`); adminTab = 'alumnos'; await recargar();
+  });
+  $('#cvRev').onclick = () => pintarLista(leerLista($('#cvT').value));
+}
+function pintarLista(R) {
+  const ok = R.filter(r => !r.err.length).length;
+  $('#cvPrev').innerHTML = R.length ? `<p class="${ok === R.length ? 'okmsg' : 'aviso'}" style="margin-top:12px">${ok} de ${R.length} fila${R.length === 1 ? '' : 's'} lista${ok === 1 ? '' : 's'} para guardar.${ok < R.length ? ' Corregí las marcadas o guardá solo las que están bien.' : ''}</p>
+  <ul class="cvlist">${R.map(r => `<li class="${r.err.length ? 'mal' : 'ok'}"><b>Fila ${r.n}</b> ${esc(r.codigo || r.email || '(vacía)')}${r.err.length ? ': ' + esc(r.err.join('; ')) : ` · ${esc(r.asignatura1 ? nomAsig(r.asignatura1) : 'sin asignatura')} · ${esc(r.promocion ? nomPromo(r.promocion) : 'sin promoción')} · ${esc(r.supervisor ? nomDoc(r.supervisor) : 'sin docente')}`}</li>`).join('')}</ul>` : '<p class="aviso">La lista está vacía.</p>';
+}
+
+/* ---------- asignar docente a varios ---------- */
+function formAsignarBloque() {
+  const L = alumnos.filter(a => selA.has(a.id)); if (!L.length) return;
+  const opts = docentes.map(d => {
+    const nuevos = L.filter(a => a.supervisor !== d.email && !promoFinalizada(a.promocion)).length;
+    const noCubre = L.filter(a => a.asignatura1 && !cubreDoc(d.email, a.asignatura1, a.itinerario === 'interdisciplinario' ? a.asignatura2 : null));
+    const lugar = d.cupo != null && activosDe(d.email) + nuevos <= d.cupo;
+    const ok = !noCubre.length && lugar, motivo = noCubre.length ? 'no supervisa la asignatura de ' + noCubre.map(a => a.codigo).join(', ') : d.cupo == null ? 'sin cupo cargado' : `cupo: ${activosDe(d.email)} de ${d.cupo}, faltan ${activosDe(d.email) + nuevos - d.cupo} lugar${activosDe(d.email) + nuevos - d.cupo === 1 ? '' : 'es'}`;
+    return `<label class="chk opt-doc ${ok ? '' : 'no'}"><input type="radio" name="doc" value="${esc(d.email)}" required ${ok ? '' : 'disabled'}> <span><b>${esc(d.nombre || d.email)}</b><span class="hint"> · ${ok ? `${activosDe(d.email)} de ${d.cupo} → ${activosDe(d.email) + nuevos} de ${d.cupo}` : esc(motivo)}</span></span></label>`;
+  }).join('');
+  openPanel(`<h2>Asignar docente a ${L.length} alumno${L.length === 1 ? '' : 's'}</h2><p class="hint">${esc(L.map(a => a.codigo).join(', '))}</p>
+  <fieldset class="bloque"><legend>Docente</legend><p class="hint">Solo se puede elegir un docente que supervise las asignaturas de todos y tenga lugar para todos.</p>${opts}</fieldset>
+  <label for="abM">Motivo (opcional)</label><input id="abM" name="m" placeholder="Asignación inicial">${acts}`, async fd => {
+    const dest = fd.get('doc'), m = (fd.get('m') || '').trim() || 'Asignación en bloque', bien = [], mal = [];
+    for (const a of L) { if (a.supervisor === dest) { bien.push(a.codigo); continue; } try { await q(sb.from('alumnos').update({ supervisor: dest, motivo_cambio: m }).eq('id', a.id)); bien.push(a.codigo); } catch (e) { mal.push(a.codigo + ' (' + msgDb(e) + ')'); } }
+    selA.clear(); closePanel(); toast(`Asignados a ${nomDoc(dest)}: ${bien.length}${mal.length ? '. No se pudo: ' + mal.join('; ') : ''}`); await recargar();
+  });
+}
+
+/* ---------- exportar planilla ---------- */
+async function exportarPlanilla() {
+  const EST = new Map(alumnos.map(a => [a.id, estadoAlumno(a)]));
+  const ent = (a, k) => { const x = entDe(a.id, k) || {}; return x.entregado ? 'Entregado ' + x.entregado : x.prorroga ? 'Prórroga hasta ' + x.prorroga : 'Pendiente'; };
+  const filas = alumnos.slice().sort((x, y) => String(x.codigo).localeCompare(String(y.codigo))).map(a => {
+    const r = resumenAlumno(a), e = EST.get(a.id), p = prevUlt(a.id), es = encDe(a.id);
+    return { 'Alumno': a.codigo, 'Nombre': a.nombre || '', 'Correo': a.email, 'Docente': a.supervisor ? nomDoc(a.supervisor) : '', 'Asignatura': descAsig(a) || '', 'Promoción': a.promocion ? nomPromo(a.promocion) : '',
+      'Estado': e.t, 'Motivo del estado': e.motivos.join(' · '), 'Calificación prevista': p ? p.letra : '', 'Fecha de la prevista': p ? String(p.creado).slice(0, 10) : '',
+      'Reflexiones realizadas': r.ref + '/3', 'Reflexiones anotadas en el EE/RPF': es.filter(x => TT[x.tipo]?.ob && x.registrado_rpf).length + '/3',
+      'Borrador completo': ent(a, 'borrador'), 'Entrega final': ent(a, 'final'), 'Carga en el IB': ESTADOS_IB[cargaDe(a.id)],
+      'Último encuentro': es[0] ? es[0].fecha : '', 'Criterios (última estimación, /30)': r.total === null ? '' : r.total };
+  });
+  const nombre = 'monografias-' + today();
+  try {
+    const X = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+    const ws = X.utils.json_to_sheet(filas); ws['!cols'] = Object.keys(filas[0] || { a: 1 }).map(k => ({ wch: Math.min(40, Math.max(12, k.length + 2)) }));
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Monografías'); X.writeFile(wb, nombre + '.xlsx');
+    toast('Planilla descargada');
+  } catch (e) {
+    try {
+      const cols = Object.keys(filas[0] || {}), csv = '﻿' + [cols, ...filas.map(f => cols.map(c => f[c]))].map(l => l.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\r\n');
+      const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), l = document.createElement('a'); l.href = u; l.download = nombre + '.csv'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+      toast('Planilla descargada en formato CSV (se abre con Excel)');
+    } catch (e2) { toast('No se pudo descargar la planilla en este navegador.'); }
+  }
+}
+
 function reglasHTML() {
   return `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Reglas del estado</h3><button class="btn" type="button" data-act="umbrales">Ajustar</button></div>
   <ul class="reglas"><li><span class="est verde"><span class="pt" aria-hidden="true"></span>Al día</span> criterios al ${U.verde_pct} % o más y todo a tiempo</li>
@@ -1205,6 +1374,7 @@ function renderReportes() {
     <td>${(() => { const p = agDe(a.id).find(x => x.estado === 'programado'); return p ? esc(tituloAg(p)) + '<br><span class="hint">' + (vencidoAg(p) ? 'pasó la fecha sin registrar' : esc(fcorta(isoLocal(p.inicio).f)) + ' · ' + esc(fHora(p.inicio))) + '</span>' : r.nx ? esc(TT[r.nx].t) + '<br><span class="hint">sin agendar</span>' : 'Completo'; })()}</td>
     <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
     <td>${(() => { const u = prevUlt(a.id); return u ? `<span class="letra sm l${u.letra}">${u.letra}</span>` : '–'; })()}</td>
+    <td>${chipIB(cargaDe(a.id))}</td>
     <td class="n">${r.nRefl}</td>
     <td>${r.pi ? '✓' : '–'}</td>
     <td>${r.alertas.length ? r.alertas.map(x => `<span class="alerta">${esc(x)}</span>`).join(' ') : '<span class="hint">Al día</span>'}</td></tr>`).join('');
@@ -1233,12 +1403,13 @@ function renderReportes() {
   const sinDocente = alumnos.filter(a => !a.supervisor);
 
   $('#app').innerHTML = `<div class="solo wide">
-  <section class="card"><h2 style="font-size:28px">Reportes</h2><p class="hint">Cómo van las monografías. Tocá el nombre de un alumno para abrir su registro.</p>
+  <section class="card"><div class="top"><h2 style="font-size:28px;margin:0">Reportes</h2><button class="btn" type="button" data-act="exportar">Descargar planilla</button></div><p class="hint">Cómo van las monografías. Tocá el nombre de un alumno para abrir su registro. La planilla trae todos los alumnos, en Excel.</p>
   <label for="fPanel">Docente</label><select id="fPanel" style="max-width:380px"><option value="todos">Todos los docentes</option><option value="sin" ${filtroPanel === 'sin' ? 'selected' : ''}>Alumnos sin docente</option>${docentes.map(d => `<option value="${esc(d.email)}" ${filtroPanel === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}</option>`).join('')}</select>
   <div class="kpis">${kpi(lista.length, 'alumnos')}${kpi(refHechas + '/' + lista.length * 3, 'reflexiones obligatorias realizadas')}${kpi(conAlerta, 'alumnos con alertas', 'ordenados primero en la tabla')}${kpi(rojos, 'en semáforo rojo')}${kpi(hm(min), 'de supervisión', lista.length ? 'promedio ' + hm(min / lista.length) + ' por alumno' : '')}</div>
-  <h3 style="margin:18px 0 4px">Calificaciones previstas</h3><div class="dist" role="list">${dist.map(([l, n]) => `<div role="listitem"><span class="letra l${l}" aria-hidden="true">${l}</span><span><b>${n}</b> <span class="hint">${l}</span></span></div>`).join('')}<div role="listitem"><span><b>${sinPrev}</b> <span class="hint">sin cargar</span></span></div></div></section>
+  <h3 style="margin:18px 0 4px">Calificaciones previstas</h3><div class="dist" role="list">${dist.map(([l, n]) => `<div role="listitem"><span class="letra l${l}" aria-hidden="true">${l}</span><span><b>${n}</b> <span class="hint">${l}</span></span></div>`).join('')}<div role="listitem"><span><b>${sinPrev}</b> <span class="hint">sin cargar</span></span></div></div>
+  <h3 style="margin:18px 0 4px">Carga en el sistema del IB</h3><div class="dist" role="list">${Object.entries(ESTADOS_IB).map(([k, t]) => `<div role="listitem"><span><b>${lista.filter(a => cargaDe(a.id) === k).length}</b> <span class="hint">${t}</span></span></div>`).join('')}</div></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Alumnos por estado</h3><p class="hint">El estado toma lo peor entre las fechas límite, la agenda, los encuentros obligatorios y los criterios A a E (E cuenta recién después de la Reflexión 3). Tocá un color para filtrar.</p>${resumenEst}
-  ${R.length ? `<div class="hscroll" style="margin-top:12px"><table class="crit tabla"><thead><tr><th>Estado</th><th>Alumno</th><th>Asignatura</th><th>Docente</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Prevista</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
+  ${R.length ? `<div class="hscroll" style="margin-top:12px"><table class="crit tabla"><thead><tr><th>Estado</th><th>Alumno</th><th>Asignatura</th><th>Docente</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Prevista</th><th>Carga IB</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
   <p class="hint">“Criterios” es la última estimación orientativa del docente, sobre 30. “Prevista” es la calificación prevista A–E que cargó el docente. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Docentes y sus alumnos</h3><p class="hint">Cada docente con los alumnos que tiene asignados, del más complicado al más tranquilo. El número es lugares ocupados de su cupo (sin contar promociones finalizadas).</p>
   ${sinDocente.length ? `<p class="aviso">${plural(sinDocente.length, 'alumno')} sin docente: ${esc(sinDocente.map(a => a.codigo).join(', '))}. Asignalos desde “Registro de alumnos”.</p>` : ''}
@@ -1276,17 +1447,19 @@ function formDocente(d) {
   <label for="de">Correo con el que va a ingresar</label><input id="de" name="email" type="email" required value="${esc(d.email)}" ${d.email ? 'readonly' : ''} placeholder="docente@dover.edu.ar">
   <label for="dn">Nombre y apellido</label><input id="dn" name="nombre" required autocomplete="off" value="${esc(d.nombre)}" placeholder="Patricia Castilla">
   <label class="chk"><input type="checkbox" name="coord" ${d.coordinador ? 'checked' : ''}> Coordinador/a: ve a todos los alumnos, los asigna y administra docentes</label>
-  ${d.email ? `<p class="hint">Cupo: ${d.cupo == null ? 'todavía no lo indicó' : d.cupo + ' monografías'} (lo indica el docente en “Mi perfil”).</p>` : ''}
+  <label for="dcu">Cupo: cuántas monografías puede seguir (de 1 a 10)</label><input id="dcu" name="cupo" type="number" inputmode="numeric" min="1" max="10" step="1" required value="${esc(d.cupo ?? 1)}" style="max-width:140px" aria-describedby="hdcu"><p class="hint" id="hdcu">${d.email ? `Tiene ${activosDe(d.email)} asignado${activosDe(d.email) === 1 ? '' : 's'}. ` : ''}Cuenta los dos años del PD. El docente también lo puede cambiar en “Mi perfil”.</p>
   <fieldset class="bloque"><legend>Asignaturas que puede supervisar</legend><p class="hint">Solo le vas a poder asignar alumnos de estas asignaturas.</p>
   ${gruposAsig(x => x.activa || mis.has(x.codigo)).map(g => `<fieldset class="grupoAsig"><legend>${esc(g.grupo)}</legend>${g.items.map(x => `<label class="chk"><input type="checkbox" name="asig" value="${esc(x.codigo)}" ${mis.has(x.codigo) ? 'checked' : ''} ${usadas.has(x.codigo) ? 'data-usada="1"' : ''}> ${esc(x.nombre)}${usadas.has(x.codigo) ? ' <span class="hint">(la usa un alumno suyo)</span>' : ''}</label>`).join('')}</fieldset>`).join('')}
   <p class="ferr" id="feAsigD"></p></fieldset>${acts}`, async fd => {
-    const x = { email: fd.get('email').trim().toLowerCase(), nombre: fd.get('nombre').trim(), coordinador: fd.get('coord') === 'on' };
+    const x = { email: fd.get('email').trim().toLowerCase(), nombre: fd.get('nombre').trim(), coordinador: fd.get('coord') === 'on', cupo: Number(fd.get('cupo')) };
     const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    if (!Number.isInteger(x.cupo) || x.cupo < 1 || x.cupo > 10) { toast('El cupo tiene que ser un número entero entre 1 y 10.'); $('#dcu').focus(); reactivar(); return; }
+    if (d.email && x.cupo < activosDe(d.email)) { toast(`Tiene ${activosDe(d.email)} alumnos asignados: el cupo no puede ser menor. Traspasá alguno antes.`); $('#dcu').focus(); reactivar(); return; }
     if (!d.email && alumnos.some(a => a.email === x.email)) { toast('Ese correo es de un alumno.'); reactivar(); return; }
     const nuevas = new Set(fd.getAll('asig')), quitadas = [...mis].filter(c => !nuevas.has(c)), agregadas = [...nuevas].filter(c => !mis.has(c));
     const bloq = quitadas.filter(c => usadas.has(c));
     if (bloq.length) { $('#feAsigD').textContent = `No podés quitar ${bloq.map(nomAsig).join(', ')}: la usa un alumno de este docente. Reasignalo antes.`; reactivar(); return; }
-    if (d.email) await q(sb.from('docentes').update({ nombre: x.nombre, coordinador: x.coordinador }).eq('email', d.email));
+    if (d.email) await q(sb.from('docentes').update({ nombre: x.nombre, coordinador: x.coordinador, cupo: x.cupo }).eq('email', d.email));
     else await q(sb.from('docentes').insert(x));
     if (quitadas.length) await q(sb.from('docente_asignaturas').delete().eq('email', x.email).in('asignatura', quitadas));
     if (agregadas.length) await q(sb.from('docente_asignaturas').insert(agregadas.map(c => ({ email: x.email, asignatura: c }))));
