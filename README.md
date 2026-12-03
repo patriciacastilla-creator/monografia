@@ -46,7 +46,7 @@ erDiagram
 ## Instalación paso a paso
 
 ### 1. Crear el proyecto en Supabase
-1. Entrá a [supabase.com](https://supabase.com) y creá una cuenta.
+1. Ingresá a [supabase.com](https://supabase.com) y creá una cuenta.
 2. Tocá **New project**. Poné un nombre (por ejemplo, `monografia`), una contraseña para la base de datos (guardala) y elegí la región más cercana (South America, São Paulo).
 3. Esperá un par de minutos a que el proyecto esté listo.
 
@@ -77,12 +77,12 @@ erDiagram
 
 ### 6. Primer ingreso de la coordinación
 1. Abrí la página, escribí tu correo y una contraseña de 8 caracteres o más, y tocá **Crear cuenta**.
-2. Confirmá el correo que te llega y entrá con **Entrar**. Vas a ver el rol **Coordinación** y el **Panel de coordinación**.
+2. Confirmá el correo que te llega y ingresá con **Ingresar**. Vas a ver el rol **Coordinación** y el **Panel de coordinación**.
 
 ## Dar de alta a los docentes
 
 1. En **Panel de coordinación → Docentes**, tocá **+ Docente** y cargá su correo y su nombre. Marcá “Coordinación” solo si también tiene que ver a todos los alumnos.
-2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y entra: ve el rol **Docente** y solo a sus alumnos.
+2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y ingresa: ve el rol **Docente** y solo a sus alumnos.
 3. Para quitar a un docente, primero reasigná sus alumnos (abrí cada alumno → **Editar alumno** → **Supervisor**). La página no deja quitar a un docente que todavía supervisa alumnos.
 
 ## Blanquear claves y ver el estado de las cuentas
@@ -99,15 +99,15 @@ En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una co
 **Blanquear clave** (solo coordinación):
 1. Tocá **Blanquear clave** en la fila de la persona y confirmá.
 2. La página genera una **clave provisoria** de 10 caracteres. Copiala, o copiá el mensaje listo para enviar, y pasásela por un medio privado.
-3. La persona entra con su correo y esa clave, y la página le pide elegir una contraseña nueva.
+3. La persona ingresa con su correo y esa clave, y la página le pide elegir una contraseña nueva.
 
 Blanquear la clave también **confirma la cuenta** y **cierra sus sesiones abiertas**. Sirve cuando no llega el correo de confirmación. Tu propia clave no se blanquea desde acá: usá “Olvidé mi contraseña”.
 
 ## Dar de alta a los alumnos
 
 1. Como docente o coordinación, tocá **+ Alumno**. Si sos docente, el alumno queda a tu cargo; la coordinación elige el supervisor. Cargá el **correo del alumno** y cargá el **correo del alumno**, su código y, si querés, tema y pregunta.
-2. El alumno abre la página, escribe **ese mismo correo**, elige una contraseña y toca **Crear cuenta**. Confirma el correo y entra: verá el rol **Estudiante**.
-3. Si alguien entra con un correo que no está cargado, la página le avisa que su cuenta no está habilitada.
+2. El alumno abre la página, escribe **ese mismo correo**, elige una contraseña y toca **Crear cuenta**. Confirma el correo y ingresa: verá el rol **Estudiante**.
+3. Si alguien ingresa con un correo que no está cargado, la página le avisa que su cuenta no está habilitada.
 
 **Sobre los correos de confirmación:** el servicio de correo incluido en Supabase envía muy pocos correos por hora y está pensado para pruebas. Si muchos alumnos crean su cuenta el mismo día, algunos correos pueden demorar. Dos alternativas:
 - Crear las cuentas vos desde **Authentication → Users → Add user**, con una contraseña provisoria y la opción **Auto Confirm User**. Después cada alumno la cambia con “Olvidé mi contraseña”.

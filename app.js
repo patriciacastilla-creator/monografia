@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=7';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,7 +39,7 @@ function msgAuth(e) {
   const m = String(e && e.message || '');
   if (/Invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
   if (/not confirmed/i.test(m)) return 'Todavía no confirmaste tu correo. Revisá tu bandeja de entrada (y el correo no deseado).';
-  if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Usá “Entrar” u “Olvidé mi contraseña”.';
+  if (/already registered/i.test(m)) return 'Ese correo ya tiene una cuenta. Usá “Ingresar” u “Olvidé mi contraseña”.';
   if (/Password should be/i.test(m)) return 'La contraseña debe tener al menos 8 caracteres.';
   if (/different from the old/i.test(m)) return 'La contraseña nueva tiene que ser distinta de la provisoria.';
   if (/email rate limit/i.test(m)) return 'No se pudo enviar el correo: ya se mandaron demasiados correos en la última hora. Probá de nuevo en una hora o pedile ayuda a la coordinación.';
@@ -53,7 +53,7 @@ const volver = () => location.origin + location.pathname;
 let modo = 'entrar', esperaReenvio = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TXT = {
-  entrar: { intro: 'Entrá con tu correo y tu contraseña.', btn: 'Entrar', wait: 'Entrando…' },
+  entrar: { intro: 'Ingresá con tu correo y tu contraseña.', btn: 'Ingresar', wait: 'Ingresando…' },
   crear: { intro: 'Usá el mismo correo con el que te cargó tu docente o la coordinación. Si no te cargaron todavía, pediselo antes de crear la cuenta.', btn: 'Crear cuenta', wait: 'Creando cuenta…' }
 };
 function aviso(tipo, html, acciones) {
@@ -124,10 +124,10 @@ function estadoCorreoEnviado(em, tipo) {
     <h2>Revisá tu correo</h2>
     <p>Te mandamos un enlace a <b>${esc(em)}</b>.</p>
     <ol class="pasos">${conf
-      ? '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Confirm your mail</b>.</li><li>Se abre esta página y entrás directamente.</li>'
+      ? '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Confirm your mail</b>.</li><li>Se abre esta página e ingresás directamente.</li>'
       : '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Reset Password</b>.</li><li>Se abre esta página para que elijas tu contraseña nueva.</li>'}</ol>
     <p class="hint">Puede tardar unos minutos. El enlace sirve una sola vez.</p>
-    <div class="eacts">${conf ? '<button type="button" class="btn" id="eReenviar">Reenviar correo</button>' : ''}<button type="button" class="btn" id="eCorregir">Me equivoqué de correo</button><button type="button" class="btn pri" id="eVolver">${conf ? 'Ya confirmé: entrar' : 'Volver a Entrar'}</button></div>`);
+    <div class="eacts">${conf ? '<button type="button" class="btn" id="eReenviar">Reenviar correo</button>' : ''}<button type="button" class="btn" id="eCorregir">Me equivoqué de correo</button><button type="button" class="btn pri" id="eVolver">${conf ? 'Ya confirmé: ingresar' : 'Volver a Ingresar'}</button></div>`);
   if (conf) { const b = $('#eReenviar'); b.onclick = () => reenviar(em, b); if (esperaReenvio > Date.now()) cuentaAtras(b); }
   $('#eCorregir').onclick = () => { setModo(conf ? 'crear' : 'entrar'); $('#lEmail').value = em; $('#lEmail').focus(); $('#lEmail').select(); };
   $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); };
@@ -136,10 +136,10 @@ function estadoNoHabilitada(em) {
   show('sLogin');
   estado(`<div class="big warn" aria-hidden="true">!</div>
     <h2>Tu cuenta todavía no está habilitada</h2>
-    <p>Entraste con <b>${esc(em)}</b>, pero ese correo no está cargado en el registro de monografías.</p>
-    <ul class="pasos"><li><b>Si sos estudiante:</b> pedile a tu docente supervisor que te cargue con este correo exacto.</li><li><b>Si sos docente:</b> pedíselo a la coordinación.</li><li>Cuando te carguen, volvé a entrar con el mismo correo y la misma contraseña. No hace falta crear otra cuenta.</li></ul>
-    <p class="hint">¿Te equivocaste de correo? Entrá con el correo con el que te cargaron.</p>
-    <div class="eacts"><button type="button" class="btn" id="eCopiar">Copiar mi correo</button><button type="button" class="btn pri" id="eVolver">Volver a Entrar</button></div>`);
+    <p>Ingresaste con <b>${esc(em)}</b>, pero ese correo no está cargado en el registro de monografías.</p>
+    <ul class="pasos"><li><b>Si sos estudiante:</b> pedile a tu docente supervisor que te cargue con este correo exacto.</li><li><b>Si sos docente:</b> pedíselo a la coordinación.</li><li>Cuando te carguen, volvé a ingresar con el mismo correo y la misma contraseña. No hace falta crear otra cuenta.</li></ul>
+    <p class="hint">¿Te equivocaste de correo? Ingresá con el correo con el que te cargaron.</p>
+    <div class="eacts"><button type="button" class="btn" id="eCopiar">Copiar mi correo</button><button type="button" class="btn pri" id="eVolver">Volver a Ingresar</button></div>`);
   $('#eCopiar').onclick = async () => { try { await navigator.clipboard.writeText(em); toast('Correo copiado: pegalo en el mensaje a tu docente'); } catch (e) { toast(em); } };
   $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').focus(); };
 }
@@ -180,7 +180,7 @@ $('#fAuth').addEventListener('submit', async e => {
       const d = await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } }));
       if (d && d.session) { await entrar(d.session); return; }
       if (d && d.user && Array.isArray(d.user.identities) && d.user.identities.length === 0) {
-        aviso('info', `<b>${esc(em)} ya tiene una cuenta.</b> No hace falta crearla de nuevo: entrá con tu contraseña. Si no la recordás, pedí una nueva.`, [{ t: 'Ir a Entrar', fn: () => { setModo('entrar', false); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => { setModo('entrar'); $('#lEmail').value = em; $('#bForgot').click(); } }]);
+        aviso('info', `<b>${esc(em)} ya tiene una cuenta.</b> No hace falta crearla de nuevo: ingresá con tu contraseña. Si no la recordás, pedí una nueva.`, [{ t: 'Ir a Ingresar', fn: () => { setModo('entrar', false); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => { setModo('entrar'); $('#lEmail').value = em; $('#bForgot').click(); } }]);
         return;
       }
       esperaReenvio = Date.now() + 60000;
@@ -207,7 +207,7 @@ function erroresDelEnlace() {
   if (!code) return false;
   history.replaceState(null, '', volver());
   show('sLogin'); setModo('entrar');
-  if (/otp_expired|expired|invalid/i.test(code + ' ' + desc)) aviso('err', '<b>El enlace del correo venció o ya se usó.</b> Cada enlace sirve una sola vez. Escribí tu correo y tu contraseña y tocá <b>Entrar</b>: si la cuenta ya está confirmada, entrás; si no, te ofrecemos reenviar el correo.');
+  if (/otp_expired|expired|invalid/i.test(code + ' ' + desc)) aviso('err', '<b>El enlace del correo venció o ya se usó.</b> Cada enlace sirve una sola vez. Escribí tu correo y tu contraseña y tocá <b>Ingresar</b>: si la cuenta ya está confirmada, ingresás; si no, te ofrecemos reenviar el correo.');
   else aviso('err', '<b>El enlace no funcionó.</b> ' + esc(desc.replace(/\+/g, ' ')));
   return true;
 }
@@ -225,7 +225,7 @@ async function entrar(session) {
   if (!session) { show('sLogin'); return; }
   email = session.user.email;
   if (session.user.user_metadata && session.user.user_metadata.debe_cambiar_clave) {
-    $('#npIntro').textContent = 'Entraste con una clave provisoria. Elegí tu contraseña nueva para seguir.';
+    $('#npIntro').textContent = 'Ingresaste con una clave provisoria. Elegí tu contraseña nueva para seguir.';
     show('sNewPass'); return;
   }
   try { rol = await q(sb.rpc('mi_rol')); } catch (e) { fail('No se pudo verificar tu rol. Revisá que el esquema esté cargado en Supabase.'); return; }
@@ -427,7 +427,7 @@ document.addEventListener('click', async ev => {
     else if (act === 'delA' && a) confirmar(`¿Borrar a ${a.codigo} con todos sus encuentros, estimaciones, reflexiones y su propuesta? No se puede deshacer.`, async () => { await q(sb.from('alumnos').delete().eq('id', a.id)); sel = null; toast('Alumno borrado'); await recargar(); });
     else if (act === 'newD') formDocente();
     else if (act === 'editD') formDocente(docentes.find(x => x.email === b.dataset.id));
-    else if (act === 'delD') { const d = docentes.find(x => x.email === b.dataset.id); if (d) confirmar(`¿Quitar a ${d.nombre || d.email} como docente? Ya no va a poder entrar al registro.`, async () => { await q(sb.from('docentes').delete().eq('email', d.email)); toast('Docente quitado'); await recargar(); }); }
+    else if (act === 'delD') { const d = docentes.find(x => x.email === b.dataset.id); if (d) confirmar(`¿Quitar a ${d.nombre || d.email} como docente? Ya no va a poder ingresar al registro.`, async () => { await q(sb.from('docentes').delete().eq('email', d.email)); toast('Docente quitado'); await recargar(); }); }
     else if (act === 'blanq') blanquear(b.dataset.id);
     else if (act === 'newE') formEnc();
     else if (act === 'editE') formEnc(encuentros.find(x => x.id === b.dataset.id));
@@ -483,7 +483,7 @@ const acts = `<div class="pact"><button class="btn" type="button" data-act="clos
 /* ---------- docente: alumno ---------- */
 function formAlumno(a) {
   a = a || {}; const p = priv[a.id] || {};
-  openPanel(`<h2>${a.id ? 'Editar alumno' : 'Nuevo alumno'}</h2><p class="hint">El alumno entra con este correo. Las notas privadas y el semáforo no los ve.</p>
+  openPanel(`<h2>${a.id ? 'Editar alumno' : 'Nuevo alumno'}</h2><p class="hint">El alumno ingresa con este correo. Las notas privadas y el semáforo no los ve.</p>
   <label for="fe">Correo del alumno</label><input id="fe" name="email" type="email" required value="${esc(a.email)}" placeholder="alumno@colegio.edu.ar">
   <div class="row2"><div><label for="fc">Código o identificador</label><input id="fc" name="codigo" required value="${esc(a.codigo)}" placeholder="p. ej., Alumno 03"></div><div><label for="fn">Nombre (opcional)</label><input id="fn" name="nombre" value="${esc(a.nombre)}"></div></div>
   ${rol === 'coordinador' ? `<label for="fsup">Supervisor</label><select id="fsup" name="supervisor" required>${docentes.map(d => `<option value="${esc(d.email)}" ${(a.supervisor || email) === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}${d.email === email ? ' (vos)' : ''}</option>`).join('')}</select><p class="hint">El supervisor es el único docente (además de la coordinación) que ve y registra a este alumno.</p>` : ''}
@@ -569,19 +569,19 @@ function blanquear(em) {
     openPanel(`<h2>Clave provisoria</h2><p class="hint">Para ${esc(quien)} · ${esc(em)}</p>
     <div class="clave" id="claveProv">${esc(clave)}</div>
     <div class="acts"><button class="btn" type="button" id="claveCopy">Copiar clave</button><button class="btn" type="button" id="claveMsg">Copiar mensaje para enviar</button></div>
-    <ol class="pasos"><li>Pasale esta clave por un medio privado (en persona o por mensaje directo).</li><li>Entra a la página con su correo y esta clave.</li><li>La página le pide elegir una contraseña nueva. La provisoria deja de servir.</li></ol>
+    <ol class="pasos"><li>Pasale esta clave por un medio privado (en persona o por mensaje directo).</li><li>Ingresa a la página con su correo y esta clave.</li><li>La página le pide elegir una contraseña nueva. La provisoria deja de servir.</li></ol>
     <p class="hint">Esta clave no se guarda en ningún lado: copiala antes de cerrar. Si la perdés, blanqueala de nuevo.</p>
     <div class="pact"><button class="btn pri" type="button" data-act="close">Listo</button></div>`, null);
     const copiar = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch (e) { toast('No se pudo copiar: seleccioná la clave y copiala a mano.'); } };
     $('#claveCopy').onclick = () => copiar(clave, 'Clave copiada');
-    $('#claveMsg').onclick = () => copiar(`Hola. Te blanqueé la clave del registro de la Monografía.\nEntrá a ${volver()} con tu correo (${em}) y esta clave provisoria: ${clave}\nAl entrar, la página te va a pedir que elijas una contraseña nueva.`, 'Mensaje copiado');
+    $('#claveMsg').onclick = () => copiar(`Hola. Te blanqueé la clave del registro de la Monografía.\nIngresá a ${volver()} con tu correo (${em}) y esta clave provisoria: ${clave}\nAl ingresar, la página te va a pedir que elijas una contraseña nueva.`, 'Mensaje copiado');
     await recargar();
   });
 }
 function formDocente(d) {
   d = d || {};
   openPanel(`<h2>${d.email ? 'Editar docente' : 'Nuevo docente'}</h2><p class="hint">Va a ver y registrar solo a los alumnos que supervise.</p>
-  <label for="de">Correo con el que va a entrar</label><input id="de" name="email" type="email" required value="${esc(d.email)}" ${d.email ? 'readonly' : ''} placeholder="docente@dover.edu.ar">
+  <label for="de">Correo con el que va a ingresar</label><input id="de" name="email" type="email" required value="${esc(d.email)}" ${d.email ? 'readonly' : ''} placeholder="docente@dover.edu.ar">
   <label for="dn">Nombre</label><input id="dn" name="nombre" required value="${esc(d.nombre)}">
   <label class="chk"><input type="checkbox" name="coord" ${d.coordinador ? 'checked' : ''}> Coordinación: ve a todos los alumnos y administra docentes</label>${acts}`, async fd => {
     const x = { email: fd.get('email').trim().toLowerCase(), nombre: fd.get('nombre').trim(), coordinador: fd.get('coord') === 'on' };
@@ -678,7 +678,7 @@ function informe(a, o) {
 }
 function formInforme(a) {
   infA = a;
-  openPanel(`<h2>Informe para el alumno</h2><p class="hint">${esc(a.codigo)} · Elegí qué incluir. Las notas privadas nunca se incluyen. El alumno también ve su avance al entrar con su cuenta.</p>
+  openPanel(`<h2>Informe para el alumno</h2><p class="hint">${esc(a.codigo)} · Elegí qué incluir. Las notas privadas nunca se incluyen. El alumno también ve su avance al ingresar con su cuenta.</p>
   <div class="checks">${SECC.map(([k, t, on]) => `<label class="chk" style="margin:6px 0"><input type="checkbox" name="s_${k}" ${on ? 'checked' : ''}> ${esc(t)}</label>`).join('')}
   <label class="chk" style="margin:6px 0"><input type="checkbox" name="s_notas" checked> Incluir los comentarios de cada criterio</label>
   <label for="nsug">Cantidad de encuentros con sugerencias a incluir</label><select id="nsug" name="nsug"><option value="1">El último</option><option value="3" selected>Los 3 últimos</option><option value="99">Todos</option></select></div>
