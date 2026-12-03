@@ -220,3 +220,13 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 
 - **Reportes** (al ingresar): alumnos por estado, docentes con sus alumnos asignados y monografías por asignatura con cada docente y su cantidad de alumnos.
 - **Administración**: docentes (alta, asignaturas, traspaso, cuentas), cuentas de alumnos, promociones con fechas límite y reglas del estado.
+
+## Etapa 4 (`supabase/etapa4.sql`)
+
+- **Criterios por convocatoria** (Administración › Promociones › *Ver criterios*): cada promoción usa el marco de la guía de su examen (hoy, Guía 2027, 30 puntos). Son comunes a todas las asignaturas.
+- **Puntos, banda y descriptor**: docente y alumno ven lo mismo en la última estimación de cada criterio.
+- **Calificación prevista A–E** (ficha del alumno): la carga el docente con los descriptores a la vista; el alumno la ve; queda el historial. Aparece en Reportes. Una D pone al alumno En riesgo y una E en Crítico.
+- **Entregas**: fechas límite de *borrador completo* y *entrega final (interna)* por promoción; el docente registra cada entrega.
+- **Prórroga individual**: el docente o la coordinación la da con fecha y motivo; queda en el historial y deja al alumno en **Crítico** hasta que entrega.
+- **Proponer fechas**: en *Fechas límite*, con el inicio y la entrega final, la página reparte los encuentros según el modelo de supervisión del IB.
+- **Aviso sin encuentros**: días sin encuentros ajustables en *Reglas del estado* (pasa a Aceptable).

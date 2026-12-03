@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=18';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=19';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +21,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21 };
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -321,7 +321,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -337,7 +337,11 @@ async function cargar() {
     q(sb.from('historial_alumno').select('*').order('fecha', { ascending: false })),
     q(sb.from('agenda').select('*').order('inicio')),
     q(sb.from('plazos').select('*').order('fecha')),
-    q(sb.from('configuracion').select('*'))]);
+    q(sb.from('configuracion').select('*')),
+    q(sb.from('entregas').select('*')),
+    q(sb.from('calificaciones_previstas').select('*').order('creado')),
+    q(sb.from('marcos_evaluacion').select('*'))]);
+  entregas = et; previstas = cp; marcos = mc;
   docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag; plazos = pz;
   const um = cf.find(x => x.clave === 'umbrales_estado'); if (um && um.valor) U = { ...U, ...um.valor };
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
@@ -385,8 +389,8 @@ function critHTML(id, paraAlumno) {
   const fila = (r, i) => `<tr class="${i === h.length - 1 ? 'last' : ''}"><td style="white-space:nowrap">${esc(fcorta(r.fecha))}</td><td>${esc((TT[r.tipo] || TT.otra).t)}</td>${CRIT.map(x => { const v = pv(r.crit, x.k), p = prevOf(i, x.k), d = v !== null && p !== null ? v - p : 0; return `<td class="n">${v === null ? '–' : v}${d > 0 ? ` <span class="up">+${d}</span>` : d < 0 ? ` <span class="dn">${d}</span>` : ''}</td>`; }).join('')}<td class="n">${tot(r.crit)}/30</td></tr>`;
   return `<div class="blk" style="margin-top:22px"><b>Evolución de los criterios · ${h.length} estimación${h.length === 1 ? '' : 'es'}</b>
   <div class="hscroll"><table class="crit"><thead><tr><th>Fecha</th><th>Encuentro</th>${CRIT.map(x => `<th style="text-align:right">${x.k} /${x.max}</th>`).join('')}<th style="text-align:right">Total</th></tr></thead><tbody>${h.map(fila).join('')}</tbody></table></div>
-  <b style="margin-top:14px">${paraAlumno ? 'Dónde estás y cómo mejorar' : 'Última estimación: descriptor de cada criterio'}</b>
-  <div class="hscroll"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${paraAlumno ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n">${v === null ? '–' : v}/${x.max}</td></tr>`; }).join('')}</tbody></table></div>
+  <b style="margin-top:14px">${paraAlumno ? 'Dónde estás y cómo mejorar' : 'Última estimación: puntos, banda y descriptor de cada criterio'}</b>
+  <div class="hscroll"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${v !== null && siguiente(x, v) ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n" style="white-space:nowrap">${v === null ? '–' : v}/${x.max}${bd ? `<br><span class="hint">${bd[0] === bd[1] ? 'nivel ' + bd[0] : 'banda ' + bd[0] + '–' + bd[1]}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="hint">Estimación orientativa${paraAlumno ? ' de tu docente. No es tu nota: la monografía la evalúa un examinador del IB sobre 30 puntos.' : '. No se envía al IB: la evaluación es externa.'}</p></div>`;
 }
 function encHTML(e, paraAlumno) {
@@ -448,7 +452,7 @@ function renderDocente() {
       ${nx ? `<div class="guia"><b>Próximo: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatoria)' : ''} — ${esc(TT[nx].et)}</b><b>Pedile que traiga</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : ''}
       ${critHTML(a.id, false)}
       <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button>${rol === 'coordinador' ? '<button class="btn del" type="button" data-act="delA">Borrar alumno</button>' : ''}</div>${historialHTML(a)}</section>
-      ${agendaDocHTML(a)}${rpfHTML(a)}
+      ${agendaDocHTML(a)}${entregasHTML(a)}${previstaHTML(a, false)}${rpfHTML(a)}
       <div class="log"><h3>Bitácora · ${es.length} encuentro${es.length === 1 ? '' : 's'}</h3>${es.map(e => encHTML(e, false)).join('') || '<div class="card empty"><p>Sin encuentros registrados.</p></div>'}</div>`;
     } else if (tab === 'refl') {
       const rs = reflex.filter(r => r.alumno_id === a.id);
@@ -490,11 +494,11 @@ function avisosDocHTML() {
   const mios = new Set(alumnos.filter(a => a.supervisor === email).map(a => a.id));
   const xs = agenda.filter(x => mios.has(x.alumno_id) && x.estado === 'programado' && ((diasHasta(x.inicio) >= 0 && diasHasta(x.inicio) <= 3) || vencidoAg(x))).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
   const pend = [];
-  for (const a of alumnos.filter(a => mios.has(a.id))) { const hechos = new Set(encDe(a.id).map(e => e.tipo)); for (const p of plazosDe(a)) { if (hechos.has(p.hito)) continue; const n = diasHasta(p.fecha + 'T12:00:00'); if (n <= U.aviso_dias) { const k = p.promocion + '|' + p.hito; let g = pend.find(x => x.k === k); if (!g) pend.push(g = { k, p, n, quienes: [] }); g.quienes.push(a.codigo); } } }
+  for (const a of alumnos.filter(a => mios.has(a.id))) { for (const p of plazosDe(a)) { if (hechoHito(a, p.hito) || conProrroga(a, p.hito)) continue; const n = diasHasta(p.fecha + 'T12:00:00'); if (n <= U.aviso_dias) { const k = p.promocion + '|' + p.hito; let g = pend.find(x => x.k === k); if (!g) pend.push(g = { k, p, n, quienes: [] }); g.quienes.push(a.codigo); } } }
   pend.sort((x, y) => x.n - y.n);
   if (!xs.length && !pend.length) return '';
   const nom = id => (alumnos.find(a => a.id === id) || {}).codigo || '';
-  const plz = pend.length ? `<b style="margin-top:10px">Plazos de la promoción</b><ul>${pend.map(g => `<li>${g.n < 0 ? '<span class="cta mal">Vencido</span> ' : ''}<b>${esc((TT[g.p.hito] || TT.otra).t)}</b> · ${esc(nomPromo(g.p.promocion))} · ${g.n < 0 ? 'venció hace ' + (-g.n) + ' día' + (g.n === -1 ? '' : 's') : g.n === 0 ? 'vence hoy' : 'vence en ' + g.n + ' día' + (g.n === 1 ? '' : 's')} · sin hacer: ${esc(g.quienes.join(', '))}</li>`).join('')}</ul>` : '';
+  const plz = pend.length ? `<b style="margin-top:10px">Plazos de la promoción</b><ul>${pend.map(g => `<li>${g.n < 0 ? '<span class="cta mal">Vencido</span> ' : ''}<b>${esc(nomHito(g.p.hito))}</b> · ${esc(nomPromo(g.p.promocion))} · ${g.n < 0 ? 'venció hace ' + (-g.n) + ' día' + (g.n === -1 ? '' : 's') : g.n === 0 ? 'vence hoy' : 'vence en ' + g.n + ' día' + (g.n === 1 ? '' : 's')} · sin hacer: ${esc(g.quienes.join(', '))}</li>`).join('')}</ul>` : '';
   if (!xs.length) return `<div class="recordatorio doc" role="status">${plz}</div>`;
   return `<div class="recordatorio doc" role="status"><b>Tus próximos encuentros</b><ul>${xs.map(x => `<li>${vencidoAg(x) ? '<span class="cta mal">Sin registrar</span> ' : ''}<b>${esc(nom(x.alumno_id))}</b> · ${esc(tituloAg(x))} · ${vencidoAg(x) ? 'fue el ' + esc(fDiaLargo(x.inicio)) : esc(cuandoTxt(x.inicio)) + ' a las ' + esc(fHora(x.inicio))}</li>`).join('')}</ul>${plz}</div>`;
 }
@@ -506,9 +510,8 @@ function recordatorioAlumnoHTML(a) {
 }
 function plazosAlumnoHTML(a) {
   const ps = plazosDe(a); if (!ps.length) return '';
-  const hechos = new Set(encDe(a.id).map(e => e.tipo));
   return `<section class="card agenda" style="margin-top:16px"><h2 class="h3">Fechas límite de tu promoción · ${esc(nomPromo(a.promocion))}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Tu docente agenda el día exacto.</p>
-  <ul class="plazos">${ps.map(p => { const n = diasHasta(p.fecha + 'T12:00:00'), h = hechos.has(p.hito); return `<li><span>${esc((TT[p.hito] || TT.otra).t)}${TT[p.hito]?.ob ? ' <span class="chip">Obligatoria</span>' : ''}</span><span class="hint">${esc(fcorta(p.fecha))}</span>${h ? '<span class="cta ok">Hecho</span>' : n < 0 ? `<span class="cta mal">Venció hace ${-n} día${n === -1 ? '' : 's'}</span>` : n <= U.aviso_dias ? `<span class="cta pend">${n === 0 ? 'Vence hoy' : 'Faltan ' + n + ' día' + (n === 1 ? '' : 's')}</span>` : '<span class="cta no">Pendiente</span>'}</li>`; }).join('')}</ul></section>`;
+  <ul class="plazos">${ps.map(p => { const n = diasHasta(p.fecha + 'T12:00:00'), h = hechoHito(a, p.hito), pr = conProrroga(a, p.hito); return `<li><span>${esc(nomHito(p.hito))}${TT[p.hito]?.ob ? ' <span class="chip">Obligatoria</span>' : ''}</span><span class="hint">${esc(fcorta(p.fecha))}</span>${h ? `<span class="cta ok">${esEntrega(p.hito) ? 'Entregado' : 'Hecho'}</span>` : pr ? `<span class="cta mal">Prórroga hasta el ${esc(fcorta(pr.prorroga))}</span>` : n < 0 ? `<span class="cta mal">Venció hace ${-n} día${n === -1 ? '' : 's'}</span>` : n <= U.aviso_dias ? `<span class="cta pend">${n === 0 ? 'Vence hoy' : 'Faltan ' + n + ' día' + (n === 1 ? '' : 's')}</span>` : '<span class="cta no">Pendiente</span>'}</li>`; }).join('')}</ul></section>`;
 }
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 function agendaAlumnoHTML(a) {
@@ -584,9 +587,15 @@ function estadoAlumno(a) {
   const prox = ags.filter(x => x.estado === 'programado' && !vencidoAg(x) && diasHasta(x.inicio) <= U.aviso_dias);
   for (const x of prox) sube(1, `${tituloAg(x)} ${cuandoTxt(x.inicio)}`);
   const hechos = new Set(encDe(a.id).map(e => e.tipo)), hc = histCrit(a.id);
+  for (const k of Object.keys(HITO_EXTRA)) { const x = conProrroga(a, k); if (x) { const n = diasHasta(x.prorroga + 'T12:00:00'); sube(3, `Con prórroga: ${nomHito(k).toLowerCase()} ${n < 0 ? 'venció el ' + fcorta(x.prorroga) : 'hasta el ' + fcorta(x.prorroga)}`); } }
+  const esA = encDe(a.id);
+  if (esA.length && !hechos.has('r3')) { const d = diasDesde(esA[0].fecha); if (d > U.sin_encuentro_dias) sube(1, `${d} días sin encuentros`); }
+  const pv0 = prevUlt(a.id);
+  if (pv0 && pv0.letra === 'E') sube(3, 'Calificación prevista E: no obtendría el diploma');
+  else if (pv0 && pv0.letra === 'D') sube(2, 'Calificación prevista D');
   for (const p of plazosDe(a)) {
-    if (hechos.has(p.hito)) continue;
-    const n = diasHasta(p.fecha + 'T12:00:00'), nom = (TT[p.hito] || TT.otra).t, refl = TT[p.hito]?.ob;
+    if (hechoHito(a, p.hito) || conProrroga(a, p.hito)) continue;
+    const n = diasHasta(p.fecha + 'T12:00:00'), nom = nomHito(p.hito), refl = TT[p.hito]?.ob;
     if (n < 0) { const d = -n; sube(refl || d > U.naranja_dias ? 3 : d > U.amarillo_dias ? 2 : 1, `Plazo de ${nom} vencido hace ${d} día${d === 1 ? '' : 's'}${refl ? ' (reflexión obligatoria)' : ''}`); }
     else if (n <= U.aviso_dias) sube(1, `Plazo de ${nom} ${n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días'}`);
   }
@@ -605,8 +614,100 @@ function estadoAlumno(a) {
   const n = mot.length ? mot[0].k : 0;
   return { n, ...NIVELES[n], motivos: mot.filter(m => m.k === n).map(m => m.t), otros: mot.filter(m => m.k < n && m.k > 0).map(m => m.t) };
 }
-const plazosDe = a => a && a.promocion ? plazos.filter(p => p.promocion === a.promocion).sort((x, y) => ORDEN.indexOf(x.hito) - ORDEN.indexOf(y.hito)) : [];
+// Hitos con fecha límite: los encuentros más dos entregas (modelo de supervisión del IB):
+// el borrador completo va antes de la Consulta 3 y la entrega final antes de la entrevista final (Reflexión 3).
+const HITO_EXTRA = {
+  borrador: { t: 'Entrega del borrador completo', d: 'versión completa para que el docente la comente una sola vez' },
+  final: { t: 'Entrega final (interna)', d: 'versión final al docente, antes de la entrevista final' }
+};
+function HITOS() {
+  const r = [];
+  for (const k of ORDEN) { if (k === 'c3') r.push('borrador'); if (k === 'r3') r.push('final'); r.push(k); }
+  for (const k of ['borrador', 'final']) if (!r.includes(k)) r.push(k);
+  return r;
+}
+const esEntrega = k => Object.prototype.hasOwnProperty.call(HITO_EXTRA, k);
+const nomHito = k => esEntrega(k) ? HITO_EXTRA[k].t : (TT[k] || TT.otra).t;
+const descHito = k => esEntrega(k) ? HITO_EXTRA[k].d : (TT[k] || TT.otra).d;
+const entDe = (id, k) => entregas.find(x => x.alumno_id === id && x.tipo === k);
+const hechoHito = (a, k) => esEntrega(k) ? !!(entDe(a.id, k) || {}).entregado : encDe(a.id).some(e => e.tipo === k);
+const conProrroga = (a, k) => { const x = entDe(a.id, k); return x && !x.entregado && x.prorroga ? x : null; };
+const plazosDe = a => a && a.promocion ? plazos.filter(p => p.promocion === a.promocion).sort((x, y) => HITOS().indexOf(x.hito) - HITOS().indexOf(y.hito)) : [];
+const prevDe = id => previstas.filter(x => x.alumno_id === id).sort((x, y) => String(x.creado).localeCompare(String(y.creado)));
+const prevUlt = id => prevDe(id).at(-1) || null;
 const badgeEstado = (e, corto) => `<span class="est ${e.c}"><span class="pt" aria-hidden="true"></span>${esc(e.t)}${!corto && e.motivos.length ? ': ' + esc(e.motivos[0]) : ''}</span>`;
+
+/* ---------- entregas (borrador completo y entrega final) y prórrogas ---------- */
+function entregasHTML(a) {
+  const fila = k => {
+    const p = plazosDe(a).find(x => x.hito === k), en = entDe(a.id, k) || {}, pr = conProrroga(a, k);
+    const estado = en.entregado ? `<span class="cta ok">Entregado el ${esc(fcorta(en.entregado))}</span>` : pr ? `<span class="cta mal">Prórroga hasta el ${esc(fcorta(pr.prorroga))}</span>` : p ? (diasHasta(p.fecha + 'T12:00:00') < 0 ? '<span class="cta mal">Vencido</span>' : '<span class="cta no">Pendiente</span>') : '<span class="cta no">Sin fecha límite</span>';
+    const bot = en.entregado ? `<button class="btn sm" type="button" data-act="entAnu" data-id="${esc(a.id)}" data-k="${k}">Anular entrega</button>`
+      : `<button class="btn sm pri" type="button" data-act="entReg" data-id="${esc(a.id)}" data-k="${k}">Registrar entrega</button> <button class="btn sm" type="button" data-act="entPro" data-id="${esc(a.id)}" data-k="${k}">${pr ? 'Cambiar prórroga' : 'Dar prórroga'}</button>${pr ? ` <button class="btn sm" type="button" data-act="entProQ" data-id="${esc(a.id)}" data-k="${k}">Quitar prórroga</button>` : ''}`;
+    return `<li><div class="ent-t"><b>${esc(nomHito(k))}</b><span class="hint">${p ? 'Fecha límite: ' + esc(fcorta(p.fecha)) : 'La promoción no tiene fecha límite para esta entrega'}${pr && pr.motivo ? ' · Motivo de la prórroga: ' + esc(pr.motivo) : ''}</span></div>${estado}<div class="ent-b">${bot}</div></li>`;
+  };
+  return `<section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Entregas</h3><p class="hint">El borrador completo lo comentás una sola vez. La versión final la leés antes de la entrevista final. Una prórroga deja al alumno en Crítico hasta que entrega.</p><ul class="entregas">${Object.keys(HITO_EXTRA).map(fila).join('')}</ul></section>`;
+}
+function formEntrega(a, k) {
+  openPanel(`<h2>Registrar entrega</h2><p class="hint">${esc(a.codigo)} · ${esc(nomHito(k))}</p>
+  <label for="enF">Fecha en que entregó</label><input id="enF" name="f" type="date" required value="${esc(today())}" max="${esc(today())}">${acts}`, async fd => {
+    await q(sb.from('entregas').upsert({ alumno_id: a.id, tipo: k, entregado: fd.get('f') }));
+    closePanel(); toast('Entrega registrada'); await recargar();
+  });
+}
+function formProrroga(a, k) {
+  const pr = conProrroga(a, k), p = plazosDe(a).find(x => x.hito === k);
+  openPanel(`<h2>${pr ? 'Cambiar prórroga' : 'Dar prórroga'}</h2><p class="hint">${esc(a.codigo)} · ${esc(nomHito(k))}${p ? ' · fecha límite de la promoción: ' + esc(fcorta(p.fecha)) : ''}</p>
+  <p class="aviso">Mientras tenga la prórroga, el alumno aparece en <b>Crítico</b>. Vuelve a su color cuando registres la entrega.</p>
+  <label for="prF">Nueva fecha de entrega</label><input id="prF" name="f" type="date" required min="${esc(today())}" value="${esc(pr ? pr.prorroga : '')}">
+  <label for="prM">Motivo</label><textarea id="prM" name="m" required placeholder="Ej.: estuvo enfermo dos semanas; lo acordamos con la coordinación.">${esc(pr && pr.motivo || '')}</textarea>
+  <p class="hint">Queda en el historial del alumno.</p>${acts}`, async fd => {
+    await q(sb.from('entregas').upsert({ alumno_id: a.id, tipo: k, prorroga: fd.get('f'), motivo: (fd.get('m') || '').trim() }));
+    closePanel(); toast('Prórroga guardada: el alumno queda en Crítico hasta que entregue'); await recargar();
+  });
+}
+
+/* ---------- calificación prevista (A–E) ---------- */
+// Resumen propio de los descriptores de calificaciones finales (Guía 2027). Ver la guía para el texto oficial.
+const LETRAS = {
+  A: 'Investigación eficaz y pregunta bien delimitada; conocimiento excelente del tema; análisis hábil y argumentación sostenida con pruebas; la investigación se evalúa críticamente. Reflexión evaluativa, con crecimiento y transferencia explícitos.',
+  B: 'Investigación adecuada y pregunta explorable; buen conocimiento del tema; conclusiones coherentes y argumentación razonada, a menudo con pruebas; a veces hay evaluación crítica. Reflexión clara, con indicios de crecimiento.',
+  C: 'Hay investigación, pero la pregunta no siempre es explorable; conocimiento en general pertinente; análisis parcialmente pertinente y discusión más descriptiva que analítica; intento de evaluación. Reflexión con algunas señales de crecimiento.',
+  D: 'Falta investigación a fondo y la pregunta es difícil de responder; conocimiento a veces poco pertinente; análisis poco pertinente y conclusiones incoherentes; sin evaluación. Reflexión limitada.',
+  E: 'Poca claridad sobre qué es una monografía; enfoque no sistemático; conocimiento limitado; análisis incoherente. Reflexión sin pruebas. Con E no se obtiene el diploma.'
+};
+function previstaHTML(a, paraAlumno) {
+  const hs = prevDe(a.id), u = hs.at(-1);
+  if (paraAlumno && !u) return '';
+  const cab = u ? `<div class="cprev"><span class="letra l${u.letra}" aria-hidden="true">${u.letra}</span><div><b>Calificación prevista: ${u.letra}</b><span class="hint">${esc(fcorta(String(u.creado).slice(0, 10)))}${u.autor ? ' · ' + esc(nomDoc(u.autor)) : ''}</span><p>${esc(LETRAS[u.letra])}</p>${u.comentario ? `<p><b>Comentario:</b> ${esc(u.comentario)}</p>` : ''}</div></div>` : '<p class="hint">Todavía no cargaste la calificación prevista.</p>';
+  const hist = hs.length > 1 ? `<details class="hist"><summary>Cambios anteriores (${hs.length - 1})</summary><ul>${hs.slice(0, -1).reverse().map(x => `<li><b>${x.letra}</b> · ${esc(fcorta(String(x.creado).slice(0, 10)))}${x.comentario ? ' · ' + esc(x.comentario) : ''}</li>`).join('')}</ul></details>` : '';
+  return `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">${paraAlumno ? 'Tu calificación prevista' : 'Calificación prevista (A–E)'}</h3>${paraAlumno ? '' : `<button class="btn sm" type="button" data-act="prevCargar" data-id="${esc(a.id)}">${u ? 'Actualizar' : 'Cargar'}</button>`}</div>
+  ${cab}${hist}<p class="hint">${paraAlumno ? 'Es lo que tu docente estima hoy según los descriptores del IB. No es tu nota: la monografía la evalúa un examinador del IB.' : 'Se basa en los descriptores de calificaciones finales del IB, no en la suma de puntos: los límites entre letras cambian en cada convocatoria. El alumno la ve.'}</p></section>`;
+}
+function formPrevista(a) {
+  const u = prevUlt(a.id);
+  openPanel(`<h2>Calificación prevista</h2><p class="hint">${esc(a.codigo)}. Elegí la letra cuyo descriptor describe mejor el trabajo de hoy. El alumno la va a ver.</p>
+  <fieldset class="bloque"><legend>Letra</legend>${Object.entries(LETRAS).map(([l, d]) => `<label class="opt-letra"><input type="radio" name="l" value="${l}" required ${u && u.letra === l ? 'checked' : ''}><span class="letra l${l}" aria-hidden="true">${l}</span><span><b>${l}</b> ${esc(d)}</span></label>`).join('')}</fieldset>
+  <label for="pvC">Comentario para el alumno (opcional)</label><textarea id="pvC" name="c" placeholder="Qué le falta para subir de letra."></textarea>
+  <p class="hint">Resumen de los descriptores de la Guía de la Monografía (primera evaluación 2027).</p>${acts}`, async fd => {
+    await q(sb.from('calificaciones_previstas').insert({ alumno_id: a.id, letra: fd.get('l'), comentario: (fd.get('c') || '').trim() || null }));
+    closePanel(); toast('Calificación prevista guardada: ' + fd.get('l')); await recargar();
+  });
+}
+
+/* ---------- criterios de la convocatoria ---------- */
+function formCriterios(p) {
+  if (!p) return;
+  const opc = (marcos.length ? marcos : [{ codigo: 'G2027', nombre: 'Guía de la Monografía · primera evaluación 2027' }]);
+  openPanel(`<h2>Criterios · ${esc(p.nombre)}</h2><p class="hint">Los criterios A a E son los mismos para todas las asignaturas, centradas o interdisciplinarias. Lo que cambia por asignatura es la orientación específica de su guía. Se definen una vez, el año anterior al examen.</p>
+  <label for="crM">Marco de evaluación</label><select id="crM" name="m">${opc.map(m => `<option value="${esc(m.codigo)}" ${(p.marco || 'G2027') === m.codigo ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>
+  <div class="hscroll" style="margin-top:14px"><table class="crit"><thead><tr><th>Criterio</th><th>Bandas y descriptores</th></tr></thead><tbody>${CRIT.map(x => `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}<br><span class="hint">${x.max} puntos</span></td><td><ul class="bandas">${x.b.map(b => `<li><b>${b[0] === b[1] ? b[0] : b[0] + '–' + b[1]}</b> ${esc(b[2])}</li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
+  <p class="hint">Total: ${CRIT.reduce((t, x) => t + x.max, 0)} puntos. El criterio E solo evalúa la reflexión del formulario EE/RPF.</p>
+  <details class="hist"><summary>Descriptores de la calificación prevista (A–E)</summary><ul>${Object.entries(LETRAS).map(([l, d]) => `<li><b>${l}</b> ${esc(d)}</li>`).join('')}</ul></details>${acts}`, async fd => {
+    await q(sb.from('promociones').update({ marco: fd.get('m') }).eq('codigo', p.codigo));
+    closePanel(); toast('Criterios de ' + p.nombre + ': ' + nomMarco(fd.get('m'))); await recargar();
+  });
+}
 
 /* ---------- registro para el formulario EE/RPF ---------- */
 const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -680,7 +781,7 @@ function renderAlumno() {
   let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
-    main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a) + plazosAlumnoHTML(a);
+    main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a) + plazosAlumnoHTML(a) + previstaHTML(a, true);
     main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu docente: ${esc(nomDoc(a.supervisor))}</p>${a.asignatura1 ? `<p class="tema">Asignatura: ${esc(descAsig(a))}${a.promocion ? ' · Promoción ' + esc(nomPromo(a.promocion)) : ''}</p>` : ''}
     <div class="pi"><b>Tu pregunta de investigación (registrada por tu docente)</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular. Trabajala en “Mi pregunta”.</span>'}</div>
     ${sc.html}
@@ -737,6 +838,12 @@ document.addEventListener('click', async ev => {
     else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = 'Formulario EE/RPF · ' + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
     else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'critP') formCriterios(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'prevCargar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formPrevista(al); }
+    else if (act === 'entReg') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formEntrega(al, b.dataset.k); }
+    else if (act === 'entPro') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) formProrroga(al, b.dataset.k); }
+    else if (act === 'entProQ') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { await q(sb.from('entregas').update({ prorroga: null, motivo: null }).eq('alumno_id', al.id).eq('tipo', b.dataset.k)); toast('Prórroga quitada'); await recargar(); } }
+    else if (act === 'entAnu') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { await q(sb.from('entregas').update({ entregado: null }).eq('alumno_id', al.id).eq('tipo', b.dataset.k)); toast('Entrega anulada'); await recargar(); } }
     else if (act === 'umbrales') formUmbrales();
     else if (act === 'traspaso') formTraspaso(docentes.find(x => x.email === b.dataset.id));
     else if (act === 'editAg') formAgenda(agenda.find(x => x.id === b.dataset.id));
@@ -913,26 +1020,39 @@ function validarFormAlumno(v) {
 }
 function formPlazos(p) {
   if (!p) return;
-  const val = k => (plazos.find(x => x.promocion === p.codigo && x.hito === k) || {}).fecha || '';
-  openPanel(`<h2>Fechas límite · ${esc(p.nombre)}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Cuentan para el estado de cada alumno y avisan con ${U.aviso_dias} días de anticipación al docente y al alumno. Dejá vacía la que no quieras usar.</p>
-  ${ORDEN.map(k => `<label for="pz_${k}">${esc(TT[k].t)} · ${esc(TT[k].d)}${TT[k].ob ? ' (obligatoria)' : ''}</label><input id="pz_${k}" type="date" name="pz_${k}" value="${esc(val(k))}">`).join('')}
+  const val = k => (plazos.find(x => x.promocion === p.codigo && x.hito === k) || {}).fecha || '', H = HITOS();
+  openPanel(`<h2>Fechas límite · ${esc(p.nombre)}</h2><p class="hint">La fecha máxima para cada encuentro y cada entrega. Cuentan para el estado de cada alumno y avisan con ${U.aviso_dias} días de anticipación al docente y al alumno. Dejá vacía la que no quieras usar.</p>
+  <fieldset class="bloque"><legend>Proponer fechas con el modelo del IB</legend><p class="hint">Poné el inicio y la entrega final: la página reparte los encuentros como sugiere el material de ayuda (los tres primeros en un mes, el borrador completo más de un mes antes de la entrevista final). Después ajustalas a mano.</p>
+  <div class="row3"><div><label for="pzIni">Inicio</label><input id="pzIni" type="date"></div><div><label for="pzFin">Entrega final</label><input id="pzFin" type="date" value="${esc(val('final'))}"></div><div class="abajo"><button class="btn" type="button" id="pzProp">Proponer fechas</button></div></div><p class="ferr" id="fePzP" role="alert"></p></fieldset>
+  ${H.map(k => `<label for="pz_${k}">${esc(nomHito(k))} · ${esc(descHito(k))}${TT[k]?.ob ? ' (obligatoria)' : ''}</label><input id="pz_${k}" type="date" name="pz_${k}" value="${esc(val(k))}">`).join('')}
   <p class="ferr" id="fePz" role="alert"></p>${acts}`, async fd => {
     const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
-    const v = ORDEN.map(k => [k, fd.get('pz_' + k) || '']), llenas = v.filter(x => x[1]);
-    for (let i = 1; i < llenas.length; i++) if (llenas[i][1] < llenas[i - 1][1]) { $('#fePz').textContent = `${TT[llenas[i][0]].t} no puede ser antes que ${TT[llenas[i - 1][0]].t}.`; $('#pz_' + llenas[i][0]).focus(); reactivar(); return; }
+    const v = H.map(k => [k, fd.get('pz_' + k) || '']), llenas = v.filter(x => x[1]);
+    for (let i = 1; i < llenas.length; i++) if (llenas[i][1] < llenas[i - 1][1]) { $('#fePz').textContent = `${nomHito(llenas[i][0])} no puede ser antes que ${nomHito(llenas[i - 1][0])}.`; $('#pz_' + llenas[i][0]).focus(); reactivar(); return; }
     const borrar = v.filter(x => !x[1] && val(x[0])).map(x => x[0]);
     if (borrar.length) await q(sb.from('plazos').delete().eq('promocion', p.codigo).in('hito', borrar));
     if (llenas.length) await q(sb.from('plazos').upsert(llenas.map(([hito, fecha]) => ({ promocion: p.codigo, hito, fecha }))));
     closePanel(); toast('Fechas límite guardadas'); await recargar();
   });
+  $('#pzProp').onclick = () => {
+    const ini = $('#pzIni').value, fin = $('#pzFin').value, e = $('#fePzP'); e.textContent = '';
+    if (!ini || !fin) { e.textContent = 'Completá el inicio y la entrega final.'; (ini ? $('#pzFin') : $('#pzIni')).focus(); return; }
+    const sum = (f, d) => { const x = new Date(f + 'T12:00:00'); x.setDate(x.getDate() + d); return isoDia(x); }, dif = (b, c) => Math.round((new Date(c + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5);
+    if (dif(ini, fin) < 120) { e.textContent = 'Entre el inicio y la entrega final tiene que haber al menos 4 meses (el modelo del IB sugiere de 4 a 7).'; $('#pzFin').focus(); return; }
+    const r1 = sum(ini, 35), borr = sum(fin, -35), P = { c1: sum(ini, 7), c2: sum(ini, 21), r1, r2: sum(r1, Math.round(dif(r1, borr) / 2)), borrador: borr, c3: sum(fin, -28), final: fin, r3: sum(fin, 14) };
+    for (const k of H) if (P[k] && $('#pz_' + k)) $('#pz_' + k).value = P[k];
+    toast('Fechas propuestas: revisalas y tocá Guardar');
+  };
 }
+const isoDia = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+const nomMarco = c => (marcos.find(m => m.codigo === c) || {}).nombre || (c === 'G2027' || !c ? 'Guía 2027 (30 puntos)' : c);
 function formUmbrales() {
   const n = (id, lab, v, min, max, suf) => `<div><label for="${id}">${lab}</label><div class="sufijo"><input id="${id}" name="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${v}" required><span>${suf}</span></div></div>`;
   openPanel(`<h2>Reglas del estado</h2><p class="hint">Cambian los colores de todos los alumnos. Los criterios se miden sobre su máximo (por ejemplo, 3 de 6 es 50 %).</p>
   <fieldset class="bloque"><legend>Criterios A a E</legend><div class="row3">${n('verde_pct', 'Al día desde', U.verde_pct, 1, 100, '%')}${n('amarillo_pct', 'Aceptable desde', U.amarillo_pct, 1, 100, '%')}${n('naranja_pct', 'En riesgo desde', U.naranja_pct, 1, 100, '%')}</div><p class="hint">Por debajo del último valor, el criterio queda en Crítico.</p></fieldset>
-  <fieldset class="bloque"><legend>Fechas</legend><div class="row3">${n('aviso_dias', 'Avisar con', U.aviso_dias, 1, 30, 'días')}${n('amarillo_dias', 'Aceptable hasta', U.amarillo_dias, 0, 60, 'días de atraso')}${n('naranja_dias', 'En riesgo hasta', U.naranja_dias, 1, 120, 'días de atraso')}</div><p class="hint">Más atraso que el último valor, o una reflexión obligatoria vencida, es Crítico.</p></fieldset>
+  <fieldset class="bloque"><legend>Fechas</legend><div class="row3">${n('aviso_dias', 'Avisar con', U.aviso_dias, 1, 30, 'días')}${n('amarillo_dias', 'Aceptable hasta', U.amarillo_dias, 0, 60, 'días de atraso')}${n('naranja_dias', 'En riesgo hasta', U.naranja_dias, 1, 120, 'días de atraso')}${n('sin_encuentro_dias', 'Aviso sin encuentros', U.sin_encuentro_dias, 7, 180, 'días')}</div><p class="hint">Más atraso que “En riesgo hasta”, o una reflexión obligatoria vencida, es Crítico. “Aviso sin encuentros”: si pasan más días que este número desde el último encuentro, el alumno pasa a Aceptable (no cuenta después de la Reflexión 3).</p></fieldset>
   <p class="ferr" id="feUm" role="alert"></p>${acts}`, async fd => {
-    const g = k => Number(fd.get(k)), x = { verde_pct: g('verde_pct'), amarillo_pct: g('amarillo_pct'), naranja_pct: g('naranja_pct'), aviso_dias: g('aviso_dias'), amarillo_dias: g('amarillo_dias'), naranja_dias: g('naranja_dias') };
+    const g = k => Number(fd.get(k)), x = { verde_pct: g('verde_pct'), amarillo_pct: g('amarillo_pct'), naranja_pct: g('naranja_pct'), aviso_dias: g('aviso_dias'), amarillo_dias: g('amarillo_dias'), naranja_dias: g('naranja_dias'), sin_encuentro_dias: g('sin_encuentro_dias') };
     const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
     let err = '';
     if (Object.values(x).some(v => !Number.isInteger(v))) err = 'Usá números enteros.';
@@ -996,7 +1116,7 @@ function resumenAlumno(a) {
   const dias = ult ? diasDesde(ult.fecha) : null, nx = ORDEN.find(k => !hechos.has(k)), sem = priv[a.id]?.semaforo || '';
   const alertas = [];
   if (!ult) alertas.push('Sin encuentros');
-  else if (dias > 30) alertas.push(dias + ' días sin encuentro');
+  else if (dias > U.sin_encuentro_dias && !hechos.has('r3')) alertas.push(dias + ' días sin encuentro');
   if (sinRpf) alertas.push(sinRpf + ' reflexión' + (sinRpf > 1 ? 'es' : '') + ' sin anotar en el formulario');
   if (sem === 'rojo') alertas.push('Semáforo en rojo');
   if (!a.pregunta) alertas.push('Sin pregunta registrada');
@@ -1036,7 +1156,7 @@ function renderPanel() {
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${n ? `<button class="btn sm" type="button" data-act="traspaso" data-id="${esc(d.email)}">Traspasar alumnos</button> ` : ''}${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   const sinDoc = alumnos.filter(a => !a.supervisor).length, libres = docentes.reduce((t, d) => t + (d.cupo == null ? 0 : Math.max(0, d.cupo - activosDe(d.email))), 0);
   const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length, pz = plazos.filter(x => x.promocion === p.codigo).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))), prox = pz.find(x => diasHasta(x.fecha + 'T12:00:00') >= 0);
-    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + ORDEN.length + (prox ? `<br><span class="hint">Próximo: ${esc((TT[prox.hito] || TT.otra).t)}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
+    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
   const cuentaFilas = alumnos.slice().sort((x, y) => String(x.codigo).localeCompare(String(y.codigo))).map(a => `<tr><td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button><br><span class="hint">${esc(a.email)}</span></td><td>${a.supervisor ? esc(nomDoc(a.supervisor)) : '<span class="alerta">Sin docente</span>'}</td><td>${a.promocion ? esc(nomPromo(a.promocion)) : '–'}</td><td style="white-space:nowrap">${cuentaHTML(a.email, false)}</td></tr>`).join('');
   $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
   $('#app').innerHTML = `<div class="solo wide">
@@ -1051,16 +1171,16 @@ function renderPanel() {
   ${alumnos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Docente</th><th>Promoción</th><th>Cuenta</th></tr></thead><tbody>${cuentaFilas}</tbody></table></div>` : '<p class="hint">Todavía no hay alumnos cargados.</p>'}</section>
   <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Promociones</h3><button class="btn" type="button" data-act="newP">+ Promoción</button></div>
   <p class="hint">Al finalizar una promoción, sus alumnos dejan de ocupar lugar en el cupo de sus docentes. Los registros se conservan.</p>
-  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>
+  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Criterios</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>
   ${reglasHTML()}</div>`;
   etiquetarTablas();
 }
 function reglasHTML() {
   return `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Reglas del estado</h3><button class="btn" type="button" data-act="umbrales">Ajustar</button></div>
   <ul class="reglas"><li><span class="est verde"><span class="pt" aria-hidden="true"></span>Al día</span> criterios al ${U.verde_pct} % o más y todo a tiempo</li>
-  <li><span class="est amarillo"><span class="pt" aria-hidden="true"></span>Aceptable</span> algún criterio desde ${U.amarillo_pct} %, un encuentro o plazo en los próximos ${U.aviso_dias} días, o hasta ${U.amarillo_dias} días de atraso en un plazo</li>
-  <li><span class="est naranja"><span class="pt" aria-hidden="true"></span>En riesgo</span> algún criterio desde ${U.naranja_pct} %, un encuentro vencido sin registrar, o hasta ${U.naranja_dias} días de atraso</li>
-  <li><span class="est rojo"><span class="pt" aria-hidden="true"></span>Crítico</span> algún criterio por debajo del ${U.naranja_pct} %, más de ${U.naranja_dias} días de atraso, una reflexión obligatoria vencida, o sin estimación después de la Reflexión 1</li></ul></section>`;
+  <li><span class="est amarillo"><span class="pt" aria-hidden="true"></span>Aceptable</span> algún criterio desde ${U.amarillo_pct} %, un encuentro o plazo en los próximos ${U.aviso_dias} días, hasta ${U.amarillo_dias} días de atraso en un plazo, o más de ${U.sin_encuentro_dias} días sin encuentros</li>
+  <li><span class="est naranja"><span class="pt" aria-hidden="true"></span>En riesgo</span> algún criterio desde ${U.naranja_pct} %, un encuentro vencido sin registrar, hasta ${U.naranja_dias} días de atraso, o calificación prevista D</li>
+  <li><span class="est rojo"><span class="pt" aria-hidden="true"></span>Crítico</span> algún criterio por debajo del ${U.naranja_pct} %, más de ${U.naranja_dias} días de atraso, una reflexión obligatoria vencida, sin estimación después de la Reflexión 1, una prórroga de entrega, o calificación prevista E</li></ul></section>`;
 }
 const plural = (n, s, p) => n + ' ' + (n === 1 ? s : (p || s + 's'));
 function renderReportes() {
@@ -1084,9 +1204,11 @@ function renderReportes() {
     <td>${r.ult ? esc(fcorta(r.ult.fecha)) + '<br><span class="hint">hace ' + r.dias + ' día' + (r.dias === 1 ? '' : 's') + '</span>' : '–'}</td>
     <td>${(() => { const p = agDe(a.id).find(x => x.estado === 'programado'); return p ? esc(tituloAg(p)) + '<br><span class="hint">' + (vencidoAg(p) ? 'pasó la fecha sin registrar' : esc(fcorta(isoLocal(p.inicio).f)) + ' · ' + esc(fHora(p.inicio))) + '</span>' : r.nx ? esc(TT[r.nx].t) + '<br><span class="hint">sin agendar</span>' : 'Completo'; })()}</td>
     <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
+    <td>${(() => { const u = prevUlt(a.id); return u ? `<span class="letra sm l${u.letra}">${u.letra}</span>` : '–'; })()}</td>
     <td class="n">${r.nRefl}</td>
     <td>${r.pi ? '✓' : '–'}</td>
     <td>${r.alertas.length ? r.alertas.map(x => `<span class="alerta">${esc(x)}</span>`).join(' ') : '<span class="hint">Al día</span>'}</td></tr>`).join('');
+  const dist = ['A', 'B', 'C', 'D', 'E'].map(l => [l, lista.filter(a => (prevUlt(a.id) || {}).letra === l).length]), sinPrev = lista.filter(a => !prevUlt(a.id)).length;
 
   // Monografías por asignatura, con sus docentes
   const asigDe = a => [a.asignatura1, a.itinerario === 'interdisciplinario' ? a.asignatura2 : null].filter(Boolean);
@@ -1106,17 +1228,18 @@ function renderReportes() {
     const as = alumnos.filter(a => a.supervisor === d.email).sort((x, y) => EST.get(y.id).n - EST.get(x.id).n || String(x.codigo).localeCompare(String(y.codigo)));
     const n = activosDe(d.email), mis = [...(docAsig[d.email] || [])].map(nomAsig).sort();
     return `<article class="docrep"><header><div><h4>${esc(d.nombre || d.email)}</h4><p class="hint">${esc(mis.join(', ') || 'Sin asignaturas')}</p></div><span class="${d.cupo == null ? 'cta pend' : n >= d.cupo ? 'cta mal' : 'cta ok'}">${d.cupo == null ? 'Sin cupo cargado' : n + ' de ' + d.cupo}</span></header>
-    ${as.length ? `<ul class="mis">${as.map(a => { const e = EST.get(a.id); return `<li><button type="button" data-abrir="${esc(a.id)}"><span class="est-dot ${e.c}" aria-hidden="true"></span><b>${esc(a.codigo)}</b><span class="hint">${esc(descAsig(a) || 'Asignatura sin definir')}${a.promocion ? ' · ' + esc(nomPromo(a.promocion)) : ''}${promoFinalizada(a.promocion) ? ' (finalizada)' : ''}</span><span class="sr">, estado: ${esc(e.t)}</span></button></li>`; }).join('')}</ul>` : '<p class="hint">Todavía no tiene alumnos asignados.</p>'}</article>`;
+    ${as.length ? `<ul class="mis">${as.map(a => { const e = EST.get(a.id); return `<li><button type="button" data-abrir="${esc(a.id)}"><span class="est-dot ${e.c}" aria-hidden="true"></span><b>${esc(a.codigo)}</b>${(() => { const u = prevUlt(a.id); return u ? `<span class="letra sm l${u.letra}" title="Calificación prevista">${u.letra}</span><span class="sr">, calificación prevista ${u.letra}</span>` : ''; })()}<span class="hint">${esc(descAsig(a) || 'Asignatura sin definir')}${a.promocion ? ' · ' + esc(nomPromo(a.promocion)) : ''}${promoFinalizada(a.promocion) ? ' (finalizada)' : ''}</span><span class="sr">, estado: ${esc(e.t)}</span></button></li>`; }).join('')}</ul>` : '<p class="hint">Todavía no tiene alumnos asignados.</p>'}</article>`;
   }).join('');
   const sinDocente = alumnos.filter(a => !a.supervisor);
 
   $('#app').innerHTML = `<div class="solo wide">
   <section class="card"><h2 style="font-size:28px">Reportes</h2><p class="hint">Cómo van las monografías. Tocá el nombre de un alumno para abrir su registro.</p>
   <label for="fPanel">Docente</label><select id="fPanel" style="max-width:380px"><option value="todos">Todos los docentes</option><option value="sin" ${filtroPanel === 'sin' ? 'selected' : ''}>Alumnos sin docente</option>${docentes.map(d => `<option value="${esc(d.email)}" ${filtroPanel === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}</option>`).join('')}</select>
-  <div class="kpis">${kpi(lista.length, 'alumnos')}${kpi(refHechas + '/' + lista.length * 3, 'reflexiones obligatorias realizadas')}${kpi(conAlerta, 'alumnos con alertas', 'ordenados primero en la tabla')}${kpi(rojos, 'en semáforo rojo')}${kpi(hm(min), 'de supervisión', lista.length ? 'promedio ' + hm(min / lista.length) + ' por alumno' : '')}</div></section>
+  <div class="kpis">${kpi(lista.length, 'alumnos')}${kpi(refHechas + '/' + lista.length * 3, 'reflexiones obligatorias realizadas')}${kpi(conAlerta, 'alumnos con alertas', 'ordenados primero en la tabla')}${kpi(rojos, 'en semáforo rojo')}${kpi(hm(min), 'de supervisión', lista.length ? 'promedio ' + hm(min / lista.length) + ' por alumno' : '')}</div>
+  <h3 style="margin:18px 0 4px">Calificaciones previstas</h3><div class="dist" role="list">${dist.map(([l, n]) => `<div role="listitem"><span class="letra l${l}" aria-hidden="true">${l}</span><span><b>${n}</b> <span class="hint">${l}</span></span></div>`).join('')}<div role="listitem"><span><b>${sinPrev}</b> <span class="hint">sin cargar</span></span></div></div></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Alumnos por estado</h3><p class="hint">El estado toma lo peor entre las fechas límite, la agenda, los encuentros obligatorios y los criterios A a E (E cuenta recién después de la Reflexión 3). Tocá un color para filtrar.</p>${resumenEst}
-  ${R.length ? `<div class="hscroll" style="margin-top:12px"><table class="crit tabla"><thead><tr><th>Estado</th><th>Alumno</th><th>Asignatura</th><th>Docente</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
-  <p class="hint">“Criterios” es la última estimación orientativa del docente, sobre 30. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
+  ${R.length ? `<div class="hscroll" style="margin-top:12px"><table class="crit tabla"><thead><tr><th>Estado</th><th>Alumno</th><th>Asignatura</th><th>Docente</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Prevista</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
+  <p class="hint">“Criterios” es la última estimación orientativa del docente, sobre 30. “Prevista” es la calificación prevista A–E que cargó el docente. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Docentes y sus alumnos</h3><p class="hint">Cada docente con los alumnos que tiene asignados, del más complicado al más tranquilo. El número es lugares ocupados de su cupo (sin contar promociones finalizadas).</p>
   ${sinDocente.length ? `<p class="aviso">${plural(sinDocente.length, 'alumno')} sin docente: ${esc(sinDocente.map(a => a.codigo).join(', '))}. Asignalos desde “Registro de alumnos”.</p>` : ''}
   <div class="repgrid">${docCards || '<p class="hint">Todavía no hay docentes cargados.</p>'}</div></section>

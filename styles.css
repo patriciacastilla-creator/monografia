@@ -377,3 +377,20 @@ ul.reglas .est{margin-right:8px}
 .docrep ul.mis button:hover{background:var(--card)}
 .docrep ul.mis button:focus-visible{outline:2px solid var(--acct);outline-offset:2px}
 .docrep ul.mis li{padding:4px 0}
+
+/* ---- etapa 4: entregas, calificación prevista, criterios ---- */
+ul.entregas{list-style:none;margin:10px 0 0;padding:0}
+ul.entregas li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 0;border-top:1px solid var(--line)}
+ul.entregas li:first-child{border-top:0}
+.ent-t{flex:1;min-width:200px;display:flex;flex-direction:column}.ent-b{display:flex;flex-wrap:wrap;gap:8px}
+.letra{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:10px;font-weight:700;font-size:22px;color:#fff;flex:none}
+.letra.sm{width:28px;height:28px;font-size:14px;border-radius:7px;margin-left:6px}
+.letra.lA{background:#1d6b35}.letra.lB{background:#2f6f9f}.letra.lC{background:#7a5a00}.letra.lD{background:#a2470f}.letra.lE{background:#a3231b}
+.cprev{display:flex;gap:14px;align-items:flex-start;margin-top:12px}.cprev p{margin:6px 0 0;font-size:15px;line-height:1.5}.cprev .hint{display:block}
+.opt-letra{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);margin:0;font-weight:400;cursor:pointer;min-height:44px}
+.opt-letra:first-of-type{border-top:0}.opt-letra input{width:24px;height:24px;margin-top:6px;flex:none}
+.opt-letra .letra{width:36px;height:36px;font-size:18px}
+.dist{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:10px}.dist>div{display:flex;align-items:center;gap:8px}
+ul.bandas{list-style:none;margin:0;padding:0}ul.bandas li{padding:4px 0;font-size:14px;line-height:1.5}
+.abajo{display:flex;align-items:flex-end}
+details.hist ul{padding-left:18px}
