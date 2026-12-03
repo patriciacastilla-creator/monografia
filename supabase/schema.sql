@@ -256,6 +256,16 @@ end $$;
 revoke all on function estado_cuentas(), blanquear_clave(text, text) from public, anon;
 grant execute on function estado_cuentas(), blanquear_clave(text, text) to authenticated;
 
+-- ¿Este correo está cargado como docente o alumno? Se usa en la pantalla
+-- de ingreso para avisar ANTES de crear la cuenta. Solo responde sí/no.
+create or replace function correo_habilitado(p_email text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from docentes where email = lower(trim(p_email)))
+      or exists (select 1 from alumnos where lower(email) = lower(trim(p_email)));
+$$;
+revoke all on function correo_habilitado(text) from public;
+grant execute on function correo_habilitado(text) to anon, authenticated;
+
 -- Siempre tiene que quedar al menos un coordinador.
 create or replace function cuidar_coordinador() returns trigger
 language plpgsql as $$

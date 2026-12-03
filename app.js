@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=5';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=6';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,45 +49,168 @@ function msgAuth(e) {
   return 'No se pudo completar. ' + m;
 }
 const volver = () => location.origin + location.pathname;
-function avisoLogin(tipo, texto) {
-  $('#eLogin').textContent = tipo === 'err' ? texto : '';
-  const ok = $('#okLogin'); ok.hidden = tipo !== 'ok'; ok.innerHTML = tipo === 'ok' ? texto : '';
+/* ---------- ingreso y alta: una sola pantalla con dos modos ---------- */
+let modo = 'entrar', esperaReenvio = 0;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const TXT = {
+  entrar: { intro: 'Entrá con tu correo y tu contraseña.', btn: 'Entrar', wait: 'Entrando…' },
+  crear: { intro: 'Usá el mismo correo con el que te cargó tu docente o la coordinación. Si no te cargaron todavía, pediselo antes de crear la cuenta.', btn: 'Crear cuenta', wait: 'Creando cuenta…' }
+};
+function aviso(tipo, html, acciones) {
+  const m = $('#authMsg');
+  if (!tipo) { m.hidden = true; m.innerHTML = ''; return; }
+  const ic = { err: '!', ok: '✓', info: 'i' }[tipo];
+  m.className = 'amsg ' + tipo; m.hidden = false;
+  m.innerHTML = `<span class="ic" aria-hidden="true">${ic}</span><div>${html}${acciones && acciones.length ? '<div class="aacts">' + acciones.map((a, k) => `<button type="button" class="btn sm" data-aacc="${k}">${esc(a.t)}</button>`).join('') + '</div>' : ''}</div>`;
+  (acciones || []).forEach((a, k) => { m.querySelector(`[data-aacc="${k}"]`).onclick = a.fn; });
+  m.focus({ preventScroll: true }); m.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function errCampo(id, t) { $('#fe' + id).textContent = t || ''; const inp = $('#l' + id); if (inp) inp.setAttribute('aria-invalid', t ? 'true' : 'false'); }
+function limpiarCampos() { ['Email', 'Pass', 'Pass2'].forEach(k => errCampo(k)); }
+function setModo(m, mantenerAviso) {
+  modo = m;
+  $('#mEntrar').setAttribute('aria-selected', m === 'entrar'); $('#mCrear').setAttribute('aria-selected', m === 'crear');
+  $('#authIntro').textContent = TXT[m].intro; $('#bAuth').textContent = TXT[m].btn;
+  $('#rowPass2').hidden = m !== 'crear'; $('#hPass').hidden = m !== 'crear'; $('#rowForgot').hidden = m !== 'entrar';
+  $('#lPass').autocomplete = m === 'crear' ? 'new-password' : 'current-password';
+  $('#fAuth').hidden = false; $('#authEstado').hidden = true; $('.modos').hidden = false;
+  limpiarCampos(); if (!mantenerAviso) aviso();
+}
+// Pantallas de estado que reemplazan al formulario (correo enviado, cuenta no habilitada).
+function estado(html) {
+  $('#fAuth').hidden = true; $('.modos').hidden = true; aviso();
+  const e = $('#authEstado'); e.innerHTML = html; e.hidden = false;
+  const h = e.querySelector('h2'); if (h) { h.tabIndex = -1; h.focus(); }
 }
 async function conBoton(btn, textoEspera, fn) {
-  const t = btn.textContent; btn.disabled = true; btn.textContent = textoEspera;
-  try { await fn(); } finally { btn.disabled = false; btn.textContent = t; }
+  const t = btn.textContent; btn.disabled = true; btn.textContent = textoEspera; btn.setAttribute('aria-busy', 'true');
+  try { await fn(); } finally { btn.disabled = false; btn.textContent = t; btn.removeAttribute('aria-busy'); }
+}
+function validar() {
+  limpiarCampos();
+  const em = $('#lEmail').value.trim().toLowerCase(), pw = $('#lPass').value, pw2 = $('#lPass2').value;
+  let ok = true;
+  if (!em) { errCampo('Email', 'Escribí tu correo.'); ok = false; }
+  else if (!EMAIL_RE.test(em)) { errCampo('Email', 'Ese correo no parece válido. Revisá que tenga @ y el dominio (por ejemplo, nombre@dover.edu.ar).'); ok = false; }
+  if (!pw) { errCampo('Pass', 'Escribí tu contraseña.'); ok = false; }
+  else if (modo === 'crear' && pw.length < 8) { errCampo('Pass', `Tiene ${pw.length} caracteres. Necesita al menos 8.`); ok = false; }
+  if (modo === 'crear' && pw && pw.length >= 8 && pw !== pw2) { errCampo('Pass2', 'Las dos contraseñas no coinciden.'); ok = false; }
+  if (!ok) { const f = $('#fAuth [aria-invalid="true"]'); if (f) f.focus(); }
+  return ok ? { em, pw } : null;
+}
+async function correoHabilitado(em) {
+  try { return await q(sb.rpc('correo_habilitado', { p_email: em })); } catch (e) { return null; }
+}
+async function reenviar(em, btn) {
+  const falta = Math.ceil((esperaReenvio - Date.now()) / 1000);
+  if (falta > 0) { toast(`Esperá ${falta} segundos para pedir otro correo.`); return; }
+  const hacer = async () => {
+    try {
+      await q(sb.auth.resend({ type: 'signup', email: em, options: { emailRedirectTo: volver() } }));
+      esperaReenvio = Date.now() + 60000; toast('Correo reenviado a ' + em);
+      if (btn) cuentaAtras(btn);
+    } catch (er) { toast(msgAuth(er)); }
+  };
+  if (btn) await conBoton(btn, 'Reenviando…', hacer); else await hacer();
+}
+function cuentaAtras(btn) {
+  const base = 'Reenviar correo';
+  const tick = () => { const s = Math.ceil((esperaReenvio - Date.now()) / 1000); if (!btn.isConnected) return; if (s > 0) { btn.disabled = true; btn.textContent = `${base} (${s} s)`; setTimeout(tick, 1000); } else { btn.disabled = false; btn.textContent = base; } };
+  tick();
+}
+function estadoCorreoEnviado(em, tipo) {
+  const conf = tipo === 'signup';
+  estado(`<div class="big" aria-hidden="true">✉</div>
+    <h2>Revisá tu correo</h2>
+    <p>Te mandamos un enlace a <b>${esc(em)}</b>.</p>
+    <ol class="pasos">${conf
+      ? '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Confirm your mail</b>.</li><li>Se abre esta página y entrás directamente.</li>'
+      : '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Reset Password</b>.</li><li>Se abre esta página para que elijas tu contraseña nueva.</li>'}</ol>
+    <p class="hint">Puede tardar unos minutos. El enlace sirve una sola vez.</p>
+    <div class="eacts">${conf ? '<button type="button" class="btn" id="eReenviar">Reenviar correo</button>' : ''}<button type="button" class="btn" id="eCorregir">Me equivoqué de correo</button><button type="button" class="btn pri" id="eVolver">${conf ? 'Ya confirmé: entrar' : 'Volver a Entrar'}</button></div>`);
+  if (conf) { const b = $('#eReenviar'); b.onclick = () => reenviar(em, b); if (esperaReenvio > Date.now()) cuentaAtras(b); }
+  $('#eCorregir').onclick = () => { setModo(conf ? 'crear' : 'entrar'); $('#lEmail').value = em; $('#lEmail').focus(); $('#lEmail').select(); };
+  $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); };
+}
+function estadoNoHabilitada(em) {
+  show('sLogin');
+  estado(`<div class="big warn" aria-hidden="true">!</div>
+    <h2>Tu cuenta todavía no está habilitada</h2>
+    <p>Entraste con <b>${esc(em)}</b>, pero ese correo no está cargado en el registro de monografías.</p>
+    <ul class="pasos"><li><b>Si sos estudiante:</b> pedile a tu docente supervisor que te cargue con este correo exacto.</li><li><b>Si sos docente:</b> pedíselo a la coordinación.</li><li>Cuando te carguen, volvé a entrar con el mismo correo y la misma contraseña. No hace falta crear otra cuenta.</li></ul>
+    <p class="hint">¿Te equivocaste de correo? Entrá con el correo con el que te cargaron.</p>
+    <div class="eacts"><button type="button" class="btn" id="eCopiar">Copiar mi correo</button><button type="button" class="btn pri" id="eVolver">Volver a Entrar</button></div>`);
+  $('#eCopiar').onclick = async () => { try { await navigator.clipboard.writeText(em); toast('Correo copiado: pegalo en el mensaje a tu docente'); } catch (e) { toast(em); } };
+  $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').focus(); };
 }
 
-$('#fLogin').addEventListener('submit', async e => {
-  e.preventDefault(); avisoLogin();
-  await conBoton($('#bLogin'), 'Entrando…', async () => {
-    try { const d = await q(sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPass').value })); await entrar(d.session); }
-    catch (er) { avisoLogin('err', msgAuth(er)); }
-  });
+$('#mEntrar').addEventListener('click', () => setModo('entrar'));
+$('#mCrear').addEventListener('click', () => setModo('crear'));
+$('.modos').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = modo === 'entrar' ? 'crear' : 'entrar'; setModo(n); $(n === 'entrar' ? '#mEntrar' : '#mCrear').focus(); } });
+document.addEventListener('click', e => {
+  const v = e.target.closest('.ver'); if (!v) return;
+  const inp = document.getElementById(v.dataset.ver), mostrar = inp.type === 'password';
+  inp.type = mostrar ? 'text' : 'password'; v.textContent = mostrar ? 'Ocultar' : 'Mostrar'; v.setAttribute('aria-pressed', mostrar); inp.focus();
 });
-$('#bSignup').addEventListener('click', async () => {
-  const em = $('#lEmail').value.trim(), pw = $('#lPass').value;
-  if (!em || pw.length < 8) { avisoLogin('err', 'Escribí tu correo y una contraseña de al menos 8 caracteres, y tocá de nuevo “Crear cuenta”.'); return; }
-  avisoLogin();
-  await conBoton($('#bSignup'), 'Enviando correo…', async () => {
+['lEmail', 'lPass', 'lPass2'].forEach(id => $('#' + id).addEventListener('input', () => errCampo(id.slice(1))));
+
+$('#fAuth').addEventListener('submit', async e => {
+  e.preventDefault(); aviso();
+  const v = validar(); if (!v) return;
+  const { em, pw } = v, btn = $('#bAuth');
+  if (modo === 'entrar') {
+    await conBoton(btn, TXT.entrar.wait, async () => {
+      try { const d = await q(sb.auth.signInWithPassword({ email: em, password: pw })); await entrar(d.session); }
+      catch (er) {
+        const m = String(er && er.message || '');
+        if (/not confirmed/i.test(m)) aviso('err', '<b>Todavía no confirmaste tu correo.</b> Abrí el correo que te mandamos al crear la cuenta y tocá el enlace. Si no lo encontrás (mirá también en correo no deseado), pedí uno nuevo.', [{ t: 'Reenviar correo de confirmación', fn: ev => reenviar(em, ev.currentTarget) }]);
+        else if (/Invalid login/i.test(m)) {
+          const hab = await correoHabilitado(em);
+          if (hab === false) aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito. Si es tu correo, pedile a tu docente que te cargue.`);
+          else aviso('err', '<b>Correo o contraseña incorrectos.</b> Revisá la contraseña (podés tocar “Mostrar”). Si es tu primera vez, tenés que crear la cuenta.', [{ t: 'Crear cuenta', fn: () => { setModo('crear'); $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => $('#bForgot').click() }]);
+        } else aviso('err', esc(msgAuth(er)));
+      }
+    });
+    return;
+  }
+  await conBoton(btn, TXT.crear.wait, async () => {
+    const hab = await correoHabilitado(em);
+    if (hab === false) { aviso('err', `<b>Ese correo no está cargado en el registro.</b> Revisá que esté bien escrito. Si está bien, pedile a tu docente que te cargue con este correo y volvé a intentar.`); errCampo('Email', 'Este correo no está en el registro.'); return; }
     try {
       const d = await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } }));
       if (d && d.session) { await entrar(d.session); return; }
-      avisoLogin('ok', `<b>✓ Te enviamos un correo a ${esc(em)}</b>Abrilo y tocá el enlace para confirmar tu cuenta. Después volvé acá y tocá “Entrar”.<br><small>Si no aparece en unos minutos, revisá el correo no deseado.</small>`);
-    } catch (er) { avisoLogin('err', msgAuth(er)); }
+      if (d && d.user && Array.isArray(d.user.identities) && d.user.identities.length === 0) {
+        aviso('info', `<b>${esc(em)} ya tiene una cuenta.</b> No hace falta crearla de nuevo: entrá con tu contraseña. Si no la recordás, pedí una nueva.`, [{ t: 'Ir a Entrar', fn: () => { setModo('entrar', false); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => { setModo('entrar'); $('#lEmail').value = em; $('#bForgot').click(); } }]);
+        return;
+      }
+      esperaReenvio = Date.now() + 60000;
+      estadoCorreoEnviado(em, 'signup');
+    } catch (er) { aviso('err', esc(msgAuth(er))); }
   });
 });
 $('#bForgot').addEventListener('click', async () => {
-  const em = $('#lEmail').value.trim();
-  if (!em) { avisoLogin('err', 'Escribí tu correo arriba y tocá de nuevo “Olvidé mi contraseña”.'); return; }
-  avisoLogin();
+  aviso(); limpiarCampos();
+  const em = $('#lEmail').value.trim().toLowerCase();
+  if (!em) { errCampo('Email', 'Escribí tu correo acá y tocá de nuevo “Olvidé mi contraseña”.'); $('#lEmail').focus(); return; }
+  if (!EMAIL_RE.test(em)) { errCampo('Email', 'Ese correo no parece válido.'); $('#lEmail').focus(); return; }
   await conBoton($('#bForgot'), 'Enviando correo…', async () => {
-    try {
-      await q(sb.auth.resetPasswordForEmail(em, { redirectTo: volver() }));
-      avisoLogin('ok', `<b>✓ Correo enviado a ${esc(em)}</b>Abrilo y tocá el enlace: se va a abrir esta página para que elijas una contraseña nueva.<br><small>Si no aparece en unos minutos, revisá el correo no deseado. Si ese correo no tiene cuenta, no llega nada.</small>`);
-    } catch (er) { avisoLogin('err', msgAuth(er)); }
+    const hab = await correoHabilitado(em);
+    if (hab === false) { aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito.`); return; }
+    try { await q(sb.auth.resetPasswordForEmail(em, { redirectTo: volver() })); estadoCorreoEnviado(em, 'recovery'); }
+    catch (er) { aviso('err', esc(msgAuth(er))); }
   });
 });
+// Errores que llegan en el enlace del correo (por ejemplo, enlace vencido).
+function erroresDelEnlace() {
+  const p = new URLSearchParams((location.hash || '').replace(/^#/, '') + '&' + (location.search || '').replace(/^\?/, ''));
+  const code = p.get('error_code') || p.get('error'), desc = p.get('error_description') || '';
+  if (!code) return false;
+  history.replaceState(null, '', volver());
+  show('sLogin'); setModo('entrar');
+  if (/otp_expired|expired|invalid/i.test(code + ' ' + desc)) aviso('err', '<b>El enlace del correo venció o ya se usó.</b> Cada enlace sirve una sola vez. Escribí tu correo y tu contraseña y tocá <b>Entrar</b>: si la cuenta ya está confirmada, entrás; si no, te ofrecemos reenviar el correo.');
+  else aviso('err', '<b>El enlace no funcionó.</b> ' + esc(desc.replace(/\+/g, ' ')));
+  return true;
+}
 $('#fNewPass').addEventListener('submit', async e => {
   e.preventDefault();
   const a = $('#np1').value, b = $('#np2').value;
@@ -106,12 +229,7 @@ async function entrar(session) {
     show('sNewPass'); return;
   }
   try { rol = await q(sb.rpc('mi_rol')); } catch (e) { fail('No se pudo verificar tu rol. Revisá que el esquema esté cargado en Supabase.'); return; }
-  if (!rol) {
-    await sb.auth.signOut();
-    show('sLogin');
-    $('#loginIntro').textContent = 'La cuenta ' + email + ' todavía no está habilitada. Si sos estudiante, pedile a tu supervisor que te registre con este correo. Si sos docente, pedíselo a la coordinación.';
-    return;
-  }
+  if (!rol) { const em = email; await sb.auth.signOut(); estadoNoHabilitada(em); return; }
   try { await cargar(); } catch (e) { fail('No se pudieron cargar los datos: ' + (e.message || e)); return; }
   email = String(email || '').toLowerCase();
   $('#roleChip').textContent = 'Rol: ' + { coordinador: 'Coordinación', docente: 'Docente', estudiante: 'Estudiante' }[rol];
@@ -124,9 +242,13 @@ async function entrar(session) {
 async function boot() {
   if (!window.__SB_MOCK__ && (SUPABASE_URL.includes('TU-PROYECTO') || SUPABASE_ANON_KEY.includes('PEG'))) { fail('Falta configurar config.js con los datos de tu proyecto de Supabase. Mirá el README.'); return; }
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') show('sNewPass'); });
+  setModo('entrar');
+  if (erroresDelEnlace()) return;
+  const vieneDeConfirmar = /type=signup|type=email/.test(location.hash);
   const { data } = await sb.auth.getSession();
   if (location.hash.includes('type=recovery')) { show('sNewPass'); return; }
-  if (data && data.session) await entrar(data.session); else show('sLogin');
+  if (data && data.session) { await entrar(data.session); if (vieneDeConfirmar && rol) toast('¡Listo! Tu correo quedó confirmado.'); }
+  else show('sLogin');
 }
 
 /* ---------- datos ---------- */

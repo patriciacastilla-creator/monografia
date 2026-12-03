@@ -6,31 +6,47 @@
 <title>Registro de supervisión · Monografía IB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
 <div id="sLoad" class="screen center"><div class="gate"><h1>Monografía IB</h1><div class="dial"></div><p id="loadMsg" class="note">Conectando…</p></div></div>
 
 <div id="sLogin" class="screen center" hidden>
-  <form class="gate" id="fLogin" autocomplete="on">
+  <div class="gate auth">
     <h1>Monografía IB</h1><div class="dial"></div>
-    <p class="note" id="loginIntro">Entrá con el correo del colegio. Si es tu primera vez, tocá “Crear cuenta” con el mismo correo con el que te registraron.</p>
-    <label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" required>
-    <label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password" minlength="8" required>
-    <p class="err" id="eLogin" role="alert"></p>
-    <div class="okmsg" id="okLogin" role="status" hidden></div>
-    <button class="btn pri" style="width:100%" id="bLogin">Entrar</button>
-    <div class="row-links"><button type="button" class="link" id="bSignup">Crear cuenta</button><button type="button" class="link" id="bForgot">Olvidé mi contraseña</button></div>
-  </form>
+    <div class="modos" role="tablist" aria-label="¿Qué querés hacer?">
+      <button type="button" role="tab" id="mEntrar" aria-selected="true" aria-controls="fAuth">Entrar</button>
+      <button type="button" role="tab" id="mCrear" aria-selected="false" aria-controls="fAuth">Crear cuenta</button>
+    </div>
+    <div id="authMsg" class="amsg" role="alert" tabindex="-1" hidden></div>
+    <form id="fAuth" novalidate>
+      <p class="note" id="authIntro"></p>
+      <label for="lEmail">Correo</label>
+      <input id="lEmail" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" aria-describedby="feEmail">
+      <p class="ferr" id="feEmail"></p>
+      <label for="lPass">Contraseña</label>
+      <div class="pw"><input id="lPass" type="password" autocomplete="current-password" aria-describedby="hPass fePass"><button type="button" class="ver" data-ver="lPass" aria-pressed="false">Mostrar</button></div>
+      <p class="hint" id="hPass" hidden>Mínimo 8 caracteres. No uses la clave de tu correo.</p>
+      <p class="ferr" id="fePass"></p>
+      <div id="rowPass2" hidden>
+        <label for="lPass2">Repetí la contraseña</label>
+        <div class="pw"><input id="lPass2" type="password" autocomplete="new-password" aria-describedby="fePass2"><button type="button" class="ver" data-ver="lPass2" aria-pressed="false">Mostrar</button></div>
+        <p class="ferr" id="fePass2"></p>
+      </div>
+      <button class="btn pri wide" id="bAuth" type="submit">Entrar</button>
+      <div class="row-links" id="rowForgot"><button type="button" class="link" id="bForgot">Olvidé mi contraseña</button></div>
+    </form>
+    <div id="authEstado" class="estado" hidden></div>
+  </div>
 </div>
 
 <div id="sNewPass" class="screen center" hidden>
   <form class="gate" id="fNewPass">
     <h1>Nueva contraseña</h1><div class="dial"></div>
     <p class="note" id="npIntro">Elegí tu contraseña nueva.</p>
-    <label for="np1">Contraseña nueva (mínimo 8 caracteres)</label><input id="np1" type="password" autocomplete="new-password" minlength="8" required>
-    <label for="np2">Repetila</label><input id="np2" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="np1">Contraseña nueva (mínimo 8 caracteres)</label><div class="pw"><input id="np1" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="ver" data-ver="np1" aria-pressed="false">Mostrar</button></div>
+    <label for="np2">Repetila</label><div class="pw"><input id="np2" type="password" autocomplete="new-password" minlength="8" required><button type="button" class="ver" data-ver="np2" aria-pressed="false">Mostrar</button></div>
     <p class="err" id="eNewPass"></p>
     <button class="btn pri" style="width:100%">Guardar</button>
   </form>
@@ -49,6 +65,6 @@
 <div class="dlg" id="dlg" hidden><div class="box"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
 <div class="toast" id="toast" hidden></div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
