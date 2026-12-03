@@ -208,3 +208,10 @@ group by a.codigo order by a.codigo;
 ## Base
 
 Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monografía* y *Material de ayuda de la Monografía* del IB (primera evaluación 2027). La estimación de criterios es formativa: la monografía la evalúa un examinador del IB.
+
+## Etapa 3 (`supabase/etapa3.sql`)
+
+- **Fechas límite por promoción** (Panel › Promociones › *Fechas límite*): la coordinación fija la fecha máxima de cada encuentro (Consulta 1 … Reflexión 3). Entran en los colores y avisan antes al docente (en *Mis alumnos*) y al alumno (en *Mi avance*).
+- **Reglas del estado** (Panel › *Reglas del estado* › *Ajustar*): porcentajes de los criterios A–E y días de aviso y de atraso que definen Al día, Aceptable, En riesgo y Crítico.
+- **Traspasar alumnos** (Panel › Carga de docentes): pasa los alumnos de un docente a otros que cubran la asignatura y tengan cupo; la nota queda en el historial y en las notas privadas.
+- **Registro para el formulario EE/RPF** (ficha del alumno): mes, año del PD e iniciales del supervisor de las tres reflexiones, con botón para copiar y marca de “anotado en el formulario”.

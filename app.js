@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=16';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=17';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +21,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [];
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -314,7 +314,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -328,8 +328,11 @@ async function cargar() {
     q(sb.from('docente_asignaturas').select('*')),
     q(sb.from('promociones').select('*').order('codigo')),
     q(sb.from('historial_alumno').select('*').order('fecha', { ascending: false })),
-    q(sb.from('agenda').select('*').order('inicio'))]);
-  docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag;
+    q(sb.from('agenda').select('*').order('inicio')),
+    q(sb.from('plazos').select('*').order('fecha')),
+    q(sb.from('configuracion').select('*'))]);
+  docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag; plazos = pz;
+  const um = cf.find(x => x.clave === 'umbrales_estado'); if (um && um.valor) U = { ...U, ...um.valor };
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
   TIPOS = ti.map(t => ({ k: t.codigo, t: t.nombre, d: t.descripcion, et: t.etapa || '', ob: t.obligatoria, pedir: t.pedir || [], preg: t.preguntas || [] }));
   TT = Object.fromEntries(TIPOS.map(x => [x.k, x]));
@@ -361,6 +364,7 @@ function escala(id) {
 }
 function siguiente(x, v) {
   if (v === null) return 'Todavía sin estimar.';
+  if (!x.b || !x.b.length) return '';
   const i = x.b.findIndex(b => v >= b[0] && v <= b[1]);
   if (v === 0 || i < 0) return 'Para llegar al primer nivel: ' + x.b[0][2];
   if (i === x.b.length - 1) return v === x.max ? 'Estás en el nivel más alto: sostenelo hasta la versión final.' : 'Estás en el nivel más alto: reforzalo para llegar a ' + x.max + '.';
@@ -436,7 +440,7 @@ function renderDocente() {
       ${nx ? `<div class="guia"><b>Próximo: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatoria)' : ''} — ${esc(TT[nx].et)}</b><b>Pedile que traiga</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : ''}
       ${critHTML(a.id, false)}
       <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button>${rol === 'coordinador' ? '<button class="btn del" type="button" data-act="delA">Borrar alumno</button>' : ''}</div>${historialHTML(a)}</section>
-      ${agendaDocHTML(a)}
+      ${agendaDocHTML(a)}${rpfHTML(a)}
       <div class="log"><h3>Bitácora · ${es.length} encuentro${es.length === 1 ? '' : 's'}</h3>${es.map(e => encHTML(e, false)).join('') || '<div class="card empty"><p>Sin encuentros registrados.</p></div>'}</div>`;
     } else if (tab === 'refl') {
       const rs = reflex.filter(r => r.alumno_id === a.id);
@@ -477,15 +481,26 @@ function avisosDocHTML() {
   if (rol === 'coordinador' && filtro !== 'mios') return '';
   const mios = new Set(alumnos.filter(a => a.supervisor === email).map(a => a.id));
   const xs = agenda.filter(x => mios.has(x.alumno_id) && x.estado === 'programado' && ((diasHasta(x.inicio) >= 0 && diasHasta(x.inicio) <= 3) || vencidoAg(x))).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
-  if (!xs.length) return '';
+  const pend = [];
+  for (const a of alumnos.filter(a => mios.has(a.id))) { const hechos = new Set(encDe(a.id).map(e => e.tipo)); for (const p of plazosDe(a)) { if (hechos.has(p.hito)) continue; const n = diasHasta(p.fecha + 'T12:00:00'); if (n <= U.aviso_dias) { const k = p.promocion + '|' + p.hito; let g = pend.find(x => x.k === k); if (!g) pend.push(g = { k, p, n, quienes: [] }); g.quienes.push(a.codigo); } } }
+  pend.sort((x, y) => x.n - y.n);
+  if (!xs.length && !pend.length) return '';
   const nom = id => (alumnos.find(a => a.id === id) || {}).codigo || '';
-  return `<div class="recordatorio doc" role="status"><b>Tus próximos encuentros</b><ul>${xs.map(x => `<li>${vencidoAg(x) ? '<span class="cta mal">Sin registrar</span> ' : ''}<b>${esc(nom(x.alumno_id))}</b> · ${esc(tituloAg(x))} · ${vencidoAg(x) ? 'fue el ' + esc(fDiaLargo(x.inicio)) : esc(cuandoTxt(x.inicio)) + ' a las ' + esc(fHora(x.inicio))}</li>`).join('')}</ul></div>`;
+  const plz = pend.length ? `<b style="margin-top:10px">Plazos de la promoción</b><ul>${pend.map(g => `<li>${g.n < 0 ? '<span class="cta mal">Vencido</span> ' : ''}<b>${esc((TT[g.p.hito] || TT.otra).t)}</b> · ${esc(nomPromo(g.p.promocion))} · ${g.n < 0 ? 'venció hace ' + (-g.n) + ' día' + (g.n === -1 ? '' : 's') : g.n === 0 ? 'vence hoy' : 'vence en ' + g.n + ' día' + (g.n === 1 ? '' : 's')} · sin hacer: ${esc(g.quienes.join(', '))}</li>`).join('')}</ul>` : '';
+  if (!xs.length) return `<div class="recordatorio doc" role="status">${plz}</div>`;
+  return `<div class="recordatorio doc" role="status"><b>Tus próximos encuentros</b><ul>${xs.map(x => `<li>${vencidoAg(x) ? '<span class="cta mal">Sin registrar</span> ' : ''}<b>${esc(nom(x.alumno_id))}</b> · ${esc(tituloAg(x))} · ${vencidoAg(x) ? 'fue el ' + esc(fDiaLargo(x.inicio)) : esc(cuandoTxt(x.inicio)) + ' a las ' + esc(fHora(x.inicio))}</li>`).join('')}</ul>${plz}</div>`;
 }
 function recordatorioAlumnoHTML(a) {
   const x = agDe(a.id).find(y => y.estado === 'programado' && !vencidoAg(y) && diasHasta(y.inicio) <= 3);
   if (!x) return '';
   const tr = traerAg(x);
   return `<div class="recordatorio" role="status"><b>${esc(cap(cuandoTxt(x.inicio)))} a las ${esc(fHora(x.inicio))} tenés ${esc(tituloAg(x))}${x.lugar ? ' · ' + esc(x.lugar) : ''}</b>${tr.length ? `<p>Llevá: ${esc(tr.join('; '))}.</p>` : ''}<div class="acts"><button class="btn sm" type="button" data-act="ics" data-id="${esc(x.id)}">Agregar a mi calendario</button></div></div>`;
+}
+function plazosAlumnoHTML(a) {
+  const ps = plazosDe(a); if (!ps.length) return '';
+  const hechos = new Set(encDe(a.id).map(e => e.tipo));
+  return `<section class="card agenda" style="margin-top:16px"><h2 class="h3">Fechas límite de tu promoción · ${esc(nomPromo(a.promocion))}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Tu docente agenda el día exacto.</p>
+  <ul class="plazos">${ps.map(p => { const n = diasHasta(p.fecha + 'T12:00:00'), h = hechos.has(p.hito); return `<li><span>${esc((TT[p.hito] || TT.otra).t)}${TT[p.hito]?.ob ? ' <span class="chip">Obligatoria</span>' : ''}</span><span class="hint">${esc(fcorta(p.fecha))}</span>${h ? '<span class="cta ok">Hecho</span>' : n < 0 ? `<span class="cta mal">Venció hace ${-n} día${n === -1 ? '' : 's'}</span>` : n <= U.aviso_dias ? `<span class="cta pend">${n === 0 ? 'Vence hoy' : 'Faltan ' + n + ' día' + (n === 1 ? '' : 's')}</span>` : '<span class="cta no">Pendiente</span>'}</li>`; }).join('')}</ul></section>`;
 }
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 function agendaAlumnoHTML(a) {
@@ -555,12 +570,18 @@ function estadoAlumno(a) {
   const ags = agDe(a.id), venc = ags.filter(vencidoAg), hoy = new Date();
   for (const x of venc) {
     const dias = Math.max(1, Math.floor((hoy - finAg(x)) / 864e5)), refl = !x.adicional && TT[x.tipo]?.ob;
-    sube(refl || dias > 21 ? 3 : 2, `${tituloAg(x)}: pasó hace ${dias} día${dias === 1 ? '' : 's'} sin registrar${refl ? ' (reflexión obligatoria)' : ''}`);
+    sube(refl || dias > U.naranja_dias ? 3 : 2, `${tituloAg(x)}: pasó hace ${dias} día${dias === 1 ? '' : 's'} sin registrar${refl ? ' (reflexión obligatoria)' : ''}`);
   }
   if (venc.length >= 2) sube(3, `${venc.length} encuentros vencidos sin registrar`);
-  const prox = ags.filter(x => x.estado === 'programado' && !vencidoAg(x) && diasHasta(x.inicio) <= 7);
+  const prox = ags.filter(x => x.estado === 'programado' && !vencidoAg(x) && diasHasta(x.inicio) <= U.aviso_dias);
   for (const x of prox) sube(1, `${tituloAg(x)} ${cuandoTxt(x.inicio)}`);
   const hechos = new Set(encDe(a.id).map(e => e.tipo)), hc = histCrit(a.id);
+  for (const p of plazosDe(a)) {
+    if (hechos.has(p.hito)) continue;
+    const n = diasHasta(p.fecha + 'T12:00:00'), nom = (TT[p.hito] || TT.otra).t, refl = TT[p.hito]?.ob;
+    if (n < 0) { const d = -n; sube(refl || d > U.naranja_dias ? 3 : d > U.amarillo_dias ? 2 : 1, `Plazo de ${nom} vencido hace ${d} día${d === 1 ? '' : 's'}${refl ? ' (reflexión obligatoria)' : ''}`); }
+    else if (n <= U.aviso_dias) sube(1, `Plazo de ${nom} ${n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días'}`);
+  }
   if (hechos.has('r1') && !hc.length) sube(3, 'Sin estimación de criterios después de la Reflexión 1');
   if (hc.length) {
     const ult = {};
@@ -569,14 +590,39 @@ function estadoAlumno(a) {
       if (x.k === 'E' && !hechos.has('r3')) continue; // E se evalúa con la reflexión final
       const v = ult[x.k]; if (v === undefined) continue;
       const pct = v / x.max, txt = `Criterio ${x.k} en ${v} de ${x.max} (${Math.round(pct * 100)} %)`;
-      if (pct < 0.2) sube(3, txt); else if (pct < 0.4) sube(2, txt); else if (pct < 0.6) sube(1, txt);
+      if (pct < U.naranja_pct / 100) sube(3, txt); else if (pct < U.amarillo_pct / 100) sube(2, txt); else if (pct < U.verde_pct / 100) sube(1, txt);
     }
   }
   mot.sort((x, y) => y.k - x.k);
   const n = mot.length ? mot[0].k : 0;
   return { n, ...NIVELES[n], motivos: mot.filter(m => m.k === n).map(m => m.t), otros: mot.filter(m => m.k < n && m.k > 0).map(m => m.t) };
 }
+const plazosDe = a => a && a.promocion ? plazos.filter(p => p.promocion === a.promocion).sort((x, y) => ORDEN.indexOf(x.hito) - ORDEN.indexOf(y.hito)) : [];
 const badgeEstado = (e, corto) => `<span class="est ${e.c}"><span class="pt" aria-hidden="true"></span>${esc(e.t)}${!corto && e.motivos.length ? ': ' + esc(e.motivos[0]) : ''}</span>`;
+
+/* ---------- registro para el formulario EE/RPF ---------- */
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const iniciales = n => String(n || '').split(/\s+/).filter(w => w && !/^(de|del|la|los|las|y)$/i.test(w)).map(w => w[0].toUpperCase()).join('').slice(0, 3);
+// Año del Programa del Diploma: año 2 = los 12 meses anteriores a la convocatoria de la promoción.
+function anioPD(a, fecha) {
+  const p = nomPromo(a.promocion).toLowerCase(), m = p.match(/([a-zá-ú]+)\s+(\d{4})/); if (!m) return null;
+  const mi = MESES_L.indexOf(m[1]); if (mi < 0) return null;
+  const [y, mo] = String(fecha).slice(0, 7).split('-').map(Number), dif = (Number(m[2]) * 12 + mi) - (y * 12 + mo - 1);
+  return dif <= 12 ? 2 : dif <= 24 ? 1 : null;
+}
+function rpfLinea(a, k) {
+  const e = encDe(a.id).find(x => x.tipo === k), nom = (TT[k] || TT.otra).t;
+  if (!e) return { nom, txt: nom + ': pendiente', e: null };
+  const [y, mo] = String(e.fecha).slice(0, 7).split('-').map(Number), ap = anioPD(a, e.fecha), ini = iniciales(nomDoc(e.autor && docentes.some(d => d.email === e.autor) ? e.autor : a.supervisor));
+  return { nom, e, ap, ini, mes: MESES_L[mo - 1] + ' de ' + y, txt: `${nom}: ${MESES_L[mo - 1]} de ${y} · ${ap ? 'año ' + ap + ' del PD' : 'año del PD sin calcular'} · iniciales ${ini}` };
+}
+function rpfHTML(a) {
+  const ks = ORDEN.filter(k => TT[k].ob); if (!ks.length) return '';
+  const L = ks.map(k => rpfLinea(a, k));
+  return `<section class="card rpf" style="margin-top:16px"><div class="top"><h3 style="margin:0">Registro para el formulario EE/RPF</h3><button class="btn sm" type="button" data-act="rpfCopiar" data-id="${esc(a.id)}">Copiar las tres</button></div>
+  <p class="hint">Lo que va en el formulario de reflexión y progreso: mes, año del Programa del Diploma e iniciales del supervisor. El año del PD se calcula con la promoción${a.promocion ? ' (' + esc(nomPromo(a.promocion)) + ')' : ', que este alumno todavía no tiene'}: revisalo antes de copiar.</p>
+  <ul class="rpflist">${L.map(l => `<li><b>${esc(l.nom)}</b>${l.e ? `<span>${esc(l.mes)} · ${l.ap ? 'Año ' + l.ap + ' del PD' : 'Año del PD: revisar'} · Iniciales: ${esc(l.ini)}</span><span>${l.e.registrado_rpf ? '<span class="cta ok">Anotado en el formulario</span>' : `<button class="btn sm" type="button" data-act="rpfMarcar" data-id="${esc(l.e.id)}">Marcar como anotado</button>`}</span>` : '<span class="hint">Pendiente: todavía no se registró</span>'}</li>`).join('')}</ul></section>`;
+}
 
 function fichaAsigHTML(a) {
   if (!a.asignatura1) return '<p class="tema"><span class="alerta">Asignatura sin definir</span></p>';
@@ -626,7 +672,7 @@ function renderAlumno() {
   let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
-    main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a);
+    main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a) + plazosAlumnoHTML(a);
     main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu docente: ${esc(nomDoc(a.supervisor))}</p>${a.asignatura1 ? `<p class="tema">Asignatura: ${esc(descAsig(a))}${a.promocion ? ' · Promoción ' + esc(nomPromo(a.promocion)) : ''}</p>` : ''}
     <div class="pi"><b>Tu pregunta de investigación (registrada por tu docente)</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular. Trabajala en “Mi pregunta”.</span>'}</div>
     ${sc.html}
@@ -680,6 +726,11 @@ document.addEventListener('click', async ev => {
     else if (act === 'blanq') blanquear(b.dataset.id);
     else if (act === 'guardarCupo') await guardarCupo();
     else if (act === 'newAg') formAgenda();
+    else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = 'Formulario EE/RPF · ' + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
+    else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
+    else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'umbrales') formUmbrales();
+    else if (act === 'traspaso') formTraspaso(docentes.find(x => x.email === b.dataset.id));
     else if (act === 'editAg') formAgenda(agenda.find(x => x.id === b.dataset.id));
     else if (act === 'regAg') { const x = agenda.find(y => y.id === b.dataset.id); if (x) formEnc(null, x); }
     else if (act === 'canAg') { const x = agenda.find(y => y.id === b.dataset.id); if (x) { $('#dlgYes').textContent = 'Cancelar encuentro'; confirmar(`¿Cancelar ${tituloAg(x)} del ${fDiaLargo(x.inicio)}? Desaparece de la agenda del alumno.`, async () => { await q(sb.from('agenda').update({ estado: 'cancelado' }).eq('id', x.id)); toast('Encuentro cancelado'); await recargar(); }); } }
@@ -852,6 +903,75 @@ function validarFormAlumno(v) {
   if (v.doc) { const d = docentes.find(x => x.email === v.doc), a2v = inter ? v.a2 : null, e = d && elegible(d, v.a1, a2v, fA.id, fA.supervisor || null, v.a1 === (fA.asignatura1 || null) && a2v === (fA.asignatura2 || null)); if (!e || !e.ok) return err('feDoc', (d ? (d.nombre || d.email) + ': ' : '') + (e ? e.motivo : 'docente inexistente') + '.', '#docList input:checked'); }
   return true;
 }
+function formPlazos(p) {
+  if (!p) return;
+  const val = k => (plazos.find(x => x.promocion === p.codigo && x.hito === k) || {}).fecha || '';
+  openPanel(`<h2>Fechas límite · ${esc(p.nombre)}</h2><p class="hint">La fecha máxima para hacer cada encuentro. Cuentan para el estado de cada alumno y avisan con ${U.aviso_dias} días de anticipación al docente y al alumno. Dejá vacía la que no quieras usar.</p>
+  ${ORDEN.map(k => `<label for="pz_${k}">${esc(TT[k].t)} · ${esc(TT[k].d)}${TT[k].ob ? ' (obligatoria)' : ''}</label><input id="pz_${k}" type="date" name="pz_${k}" value="${esc(val(k))}">`).join('')}
+  <p class="ferr" id="fePz" role="alert"></p>${acts}`, async fd => {
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    const v = ORDEN.map(k => [k, fd.get('pz_' + k) || '']), llenas = v.filter(x => x[1]);
+    for (let i = 1; i < llenas.length; i++) if (llenas[i][1] < llenas[i - 1][1]) { $('#fePz').textContent = `${TT[llenas[i][0]].t} no puede ser antes que ${TT[llenas[i - 1][0]].t}.`; $('#pz_' + llenas[i][0]).focus(); reactivar(); return; }
+    const borrar = v.filter(x => !x[1] && val(x[0])).map(x => x[0]);
+    if (borrar.length) await q(sb.from('plazos').delete().eq('promocion', p.codigo).in('hito', borrar));
+    if (llenas.length) await q(sb.from('plazos').upsert(llenas.map(([hito, fecha]) => ({ promocion: p.codigo, hito, fecha }))));
+    closePanel(); toast('Fechas límite guardadas'); await recargar();
+  });
+}
+function formUmbrales() {
+  const n = (id, lab, v, min, max, suf) => `<div><label for="${id}">${lab}</label><div class="sufijo"><input id="${id}" name="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" value="${v}" required><span>${suf}</span></div></div>`;
+  openPanel(`<h2>Reglas del estado</h2><p class="hint">Cambian los colores de todos los alumnos. Los criterios se miden sobre su máximo (por ejemplo, 3 de 6 es 50 %).</p>
+  <fieldset class="bloque"><legend>Criterios A a E</legend><div class="row3">${n('verde_pct', 'Al día desde', U.verde_pct, 1, 100, '%')}${n('amarillo_pct', 'Aceptable desde', U.amarillo_pct, 1, 100, '%')}${n('naranja_pct', 'En riesgo desde', U.naranja_pct, 1, 100, '%')}</div><p class="hint">Por debajo del último valor, el criterio queda en Crítico.</p></fieldset>
+  <fieldset class="bloque"><legend>Fechas</legend><div class="row3">${n('aviso_dias', 'Avisar con', U.aviso_dias, 1, 30, 'días')}${n('amarillo_dias', 'Aceptable hasta', U.amarillo_dias, 0, 60, 'días de atraso')}${n('naranja_dias', 'En riesgo hasta', U.naranja_dias, 1, 120, 'días de atraso')}</div><p class="hint">Más atraso que el último valor, o una reflexión obligatoria vencida, es Crítico.</p></fieldset>
+  <p class="ferr" id="feUm" role="alert"></p>${acts}`, async fd => {
+    const g = k => Number(fd.get(k)), x = { verde_pct: g('verde_pct'), amarillo_pct: g('amarillo_pct'), naranja_pct: g('naranja_pct'), aviso_dias: g('aviso_dias'), amarillo_dias: g('amarillo_dias'), naranja_dias: g('naranja_dias') };
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    let err = '';
+    if (Object.values(x).some(v => !Number.isInteger(v))) err = 'Usá números enteros.';
+    else if (!(x.verde_pct > x.amarillo_pct && x.amarillo_pct > x.naranja_pct)) err = 'Los porcentajes tienen que bajar: Al día > Aceptable > En riesgo.';
+    else if (!(x.naranja_dias > x.amarillo_dias)) err = '“En riesgo hasta” tiene que ser mayor que “Aceptable hasta”.';
+    if (err) { $('#feUm').textContent = err; reactivar(); return; }
+    await q(sb.from('configuracion').upsert({ clave: 'umbrales_estado', valor: x }));
+    closePanel(); toast('Reglas guardadas: los colores ya se recalcularon'); await recargar();
+  });
+}
+function formTraspaso(d) {
+  if (!d) return;
+  const suyos = alumnos.filter(a => a.supervisor === d.email && !promoFinalizada(a.promocion));
+  openPanel(`<h2>Traspasar alumnos de ${esc(d.nombre || d.email)}</h2><p class="hint">Elegí el docente nuevo de cada alumno. Solo aparecen los que supervisan su asignatura y tienen lugar, contando los traspasos de esta misma lista.</p>
+  ${suyos.map(a => `<div class="trasp"><label for="tr_${esc(a.id)}"><b>${esc(a.codigo)}</b><span class="hint"> · ${esc(descAsig(a) || 'Asignatura sin definir')}</span></label><select id="tr_${esc(a.id)}" name="tr_${esc(a.id)}" data-al="${esc(a.id)}"></select></div>`).join('')}
+  <label for="trNota">Nota para el docente nuevo</label><textarea id="trNota" name="nota" placeholder="Viene trabajando bien; falta la Reflexión 2 y revisar la metodología."></textarea><p class="hint">Queda en el historial del alumno y en sus notas privadas, que ve el docente nuevo.</p>
+  <p class="ferr" id="feTr" role="alert"></p>${acts}`, async fd => {
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    const cambios = suyos.map(a => [a, fd.get('tr_' + a.id)]).filter(([, v]) => v && v !== d.email);
+    if (!cambios.length) { $('#feTr').textContent = 'Elegí un docente nuevo para al menos un alumno.'; reactivar(); return; }
+    const nota = (fd.get('nota') || '').trim(), ok = [], mal = [];
+    for (const [a, dest] of cambios) {
+      try {
+        await q(sb.from('alumnos').update({ supervisor: dest, motivo_cambio: 'Traspaso de ' + (d.nombre || d.email) + (nota ? ': ' + nota : '') }).eq('id', a.id));
+        if (nota) { const p = priv[a.id] || {}; await q(sb.from('alumnos_privado').upsert({ alumno_id: a.id, semaforo: p.semaforo || null, notas: ((p.notas ? p.notas + '\n\n' : '') + 'Nota del traspaso (' + fcorta(today()) + '): ' + nota) })); }
+        ok.push(a.codigo);
+      } catch (e) { mal.push(a.codigo + ' (' + msgDb(e) + ')'); }
+    }
+    closePanel(); toast(ok.length ? 'Traspasados: ' + ok.join(', ') + (mal.length ? '. No se pudo: ' + mal.join('; ') : '') : 'No se pudo traspasar: ' + mal.join('; ')); await recargar();
+  });
+  pintarTraspaso(d, suyos);
+  $('#panel').addEventListener('change', function f(e) { if (!$('#feTr')) { $('#panel').removeEventListener('change', f); return; } if (e.target.dataset.al) pintarTraspaso(d, suyos); });
+}
+function pintarTraspaso(d, suyos) {
+  const extra = {};
+  for (const a of suyos) { const s = $('#tr_' + a.id); if (s && s.value && s.value !== d.email) extra[s.value] = (extra[s.value] || 0) + 1; }
+  for (const a of suyos) {
+    const s = $('#tr_' + a.id); if (!s) continue; const actual = s.value || d.email, a2 = a.itinerario === 'interdisciplinario' ? a.asignatura2 : null;
+    s.innerHTML = `<option value="${esc(d.email)}">Sigue con ${esc(d.nombre || d.email)}</option>` + docentes.filter(x => x.email !== d.email).map(x => {
+      const usados = activosDe(x.email) + (extra[x.email] || 0) - (actual === x.email ? 1 : 0), cubre = !a.asignatura1 || cubreDoc(x.email, a.asignatura1, a2), lugar = x.cupo != null && usados < x.cupo;
+      const ok = cubre && lugar, motivo = !cubre ? 'no cubre la asignatura' : x.cupo == null ? 'sin cupo cargado' : 'cupo completo';
+      return `<option value="${esc(x.email)}" ${ok ? '' : 'disabled'} ${actual === x.email ? 'selected' : ''}>${esc(x.nombre || x.email)}${ok ? ` · ${usados + (actual === x.email ? 1 : 0)} de ${x.cupo}` : ' · ' + motivo}</option>`;
+    }).join('');
+    s.value = [...s.options].some(o => o.value === actual && !o.disabled) ? actual : d.email;
+  }
+}
+
 function formPromocion() {
   openPanel(`<h2>Nueva promoción</h2><p class="hint">La convocatoria de exámenes en la que entregan sus monografías.</p>
   <label for="pn">Nombre</label><input id="pn" name="nombre" required placeholder="Mayo 2029" maxlength="40">${acts}`, async fd => {
@@ -927,12 +1047,13 @@ function renderPanel() {
     <td class="n">${n}${d.cupo ? `<div class="barra" role="img" aria-label="${n} de ${d.cupo}"><i style="width:${Math.min(100, n / d.cupo * 100)}%"></i></div>` : ''}</td>
     <td>${est}${(() => { const r = as.filter(a => !promoFinalizada(a.promocion)).map(a => EST.get(a.id).n), n3 = r.filter(v => v === 3).length, n2 = r.filter(v => v === 2).length; return n3 || n2 ? `<br><span class="hint">${n3 ? n3 + ' crítico' + (n3 === 1 ? '' : 's') : ''}${n3 && n2 ? ' · ' : ''}${n2 ? n2 + ' en riesgo' : ''}</span>` : ''; })()}</td>
     <td style="white-space:nowrap">${cuentaHTML(d.email, d.email === email)}</td>
-    <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
+    <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${n ? `<button class="btn sm" type="button" data-act="traspaso" data-id="${esc(d.email)}">Traspasar alumnos</button> ` : ''}${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   const sinDoc = alumnos.filter(a => !a.supervisor).length, libres = docentes.reduce((t, d) => t + (d.cupo == null ? 0 : Math.max(0, d.cupo - activosDe(d.email))), 0);
   const porAsig = {}; for (const a of alumnos) { if (!a.asignatura1) continue; for (const c of [a.asignatura1, a.itinerario === 'interdisciplinario' ? a.asignatura2 : null].filter(Boolean)) porAsig[c] = (porAsig[c] || 0) + 1; }
   const sinAsig = alumnos.filter(a => !a.asignatura1).length;
   const asigCards = Object.entries(porAsig).sort((x, y) => y[1] - x[1]).map(([c, n]) => { const nd = docentes.filter(d => docAsig[d.email]?.has(c)).length; return `<div class="kpi"><b>${n}</b><span>${esc(nomAsig(c))}</span><small>${nd === 0 ? 'Ningún docente la cubre' : nd === 1 ? '1 docente la cubre' : nd + ' docentes la cubren'}</small></div>`; }).join('') + (sinAsig ? `<div class="kpi"><b>${sinAsig}</b><span>Sin asignatura</span><small>Falta definir</small></div>` : '');
-  const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length; return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td><button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
+  const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length, pz = plazos.filter(x => x.promocion === p.codigo).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))), prox = pz.find(x => diasHasta(x.fecha + 'T12:00:00') >= 0);
+    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + ORDEN.length + (prox ? `<br><span class="hint">Próximo: ${esc((TT[prox.hito] || TT.otra).t)}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
   $('#app').innerHTML = `<div class="solo wide">
   <section class="card"><h2 style="font-size:28px">Panel de coordinación</h2><p class="hint">Seguimiento de todas las monografías. Tocá el código de un alumno para abrir su registro.</p>
   <label for="fPanel">Docente</label><select id="fPanel" style="max-width:380px"><option value="todos">Todos los docentes</option><option value="sin" ${filtroPanel === 'sin' ? 'selected' : ''}>Alumnos sin docente</option>${docentes.map(d => `<option value="${esc(d.email)}" ${filtroPanel === d.email ? 'selected' : ''}>${esc(d.nombre || d.email)}</option>`).join('')}</select>
@@ -948,7 +1069,12 @@ function renderPanel() {
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Monografías por asignatura</h3><p class="hint">Las interdisciplinarias cuentan en sus dos asignaturas.</p>${asigCards ? `<div class="kpis">${asigCards}</div>` : '<p class="hint">Todavía no hay asignaturas cargadas en los alumnos.</p>'}</section>
   <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Promociones</h3><button class="btn" type="button" data-act="newP">+ Promoción</button></div>
   <p class="hint">Al finalizar una promoción, sus alumnos dejan de ocupar lugar en el cupo de sus docentes. Los registros se conservan.</p>
-  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section></div>`;
+  ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>
+  <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Reglas del estado</h3><button class="btn" type="button" data-act="umbrales">Ajustar</button></div>
+  <ul class="reglas"><li><span class="est verde"><span class="pt" aria-hidden="true"></span>Al día</span> criterios al ${U.verde_pct} % o más y todo a tiempo</li>
+  <li><span class="est amarillo"><span class="pt" aria-hidden="true"></span>Aceptable</span> algún criterio desde ${U.amarillo_pct} %, un encuentro o plazo en los próximos ${U.aviso_dias} días, o hasta ${U.amarillo_dias} días de atraso en un plazo</li>
+  <li><span class="est naranja"><span class="pt" aria-hidden="true"></span>En riesgo</span> algún criterio desde ${U.naranja_pct} %, un encuentro vencido sin registrar, o hasta ${U.naranja_dias} días de atraso</li>
+  <li><span class="est rojo"><span class="pt" aria-hidden="true"></span>Crítico</span> algún criterio por debajo del ${U.naranja_pct} %, más de ${U.naranja_dias} días de atraso, una reflexión obligatoria vencida, o sin estimación después de la Reflexión 1</li></ul></section></div>`;
   etiquetarTablas();
 }
 function claveProvisoria() {

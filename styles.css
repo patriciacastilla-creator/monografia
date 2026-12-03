@@ -347,3 +347,16 @@ ul.mis .est{margin-top:6px}
 .como p{margin:0;font-size:14px}
 @media(max-width:700px){.who{flex-wrap:wrap}.vercomo{width:100%}.vercomo select{max-width:none;flex:1}}
 .recordatorio li b{display:inline}.recordatorio li{margin:4px 0}
+
+/* ---- etapa 3: plazos, EE/RPF, traspaso y reglas ---- */
+ul.plazos,ul.rpflist,ul.reglas{list-style:none;margin:12px 0 0;padding:0}
+ul.plazos li,ul.rpflist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 0;border-top:1px solid var(--line)}
+ul.plazos li:first-child,ul.rpflist li:first-child{border-top:0}
+ul.plazos li>span:first-child{flex:1;min-width:160px}
+ul.rpflist li>b{min-width:120px}
+ul.rpflist li>span:nth-of-type(1){flex:1;min-width:200px}
+ul.reglas li{padding:8px 0;font-size:14px;line-height:1.6}
+ul.reglas .est{margin-right:8px}
+.row3{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.sufijo{display:flex;align-items:center;gap:8px}.sufijo input{max-width:110px}.sufijo span{font-size:14px;color:var(--mute)}
+.trasp{padding:10px 0;border-top:1px solid var(--line)}.trasp label{margin:0 0 6px}
