@@ -1,5 +1,5 @@
 -- =====================================================================
--- Registro de supervisión de Monografías IB (Informática)
+-- Seguimiento de Monografía IB (Informática)
 -- Esquema relacional para Supabase (PostgreSQL)
 --
 -- Cómo usarlo: en Supabase, abrí "SQL Editor", pegá este archivo

@@ -1,4 +1,4 @@
-# Registro de supervisión de Monografías IB (Informática)
+# Seguimiento de Monografía IB (Informática)
 
 Aplicación web para acompañar las Monografías del IB (primera evaluación 2027), con tres roles:
 
