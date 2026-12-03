@@ -117,6 +117,27 @@ Después de `etapa1.sql`, ejecutá **`supabase/etapa2.sql`**.
 - El docente ve un aviso con sus encuentros de los próximos 3 días y los que pasaron sin registrar.
 - **Recordatorio por correo:** pendiente. Necesita un servicio de correo propio (SMTP) configurado en Supabase.
 
+## Estado de cada alumno (colores)
+
+El panel de coordinación, la ficha del alumno y la lista de “Mis alumnos” muestran un estado automático. Toma **lo peor** entre tres aspectos:
+
+| Estado | Fechas de la agenda | Encuentros obligatorios | Criterios A a E (cada uno sobre su máximo) |
+| --- | --- | --- | --- |
+| Al día | Todo registrado a tiempo | — | Todos al 60 % o más |
+| Aceptable | Un encuentro en los próximos 7 días | — | Alguno entre 40 % y 59 % |
+| En riesgo | Un encuentro pasó sin registrar | — | Alguno entre 20 % y 39 % |
+| Crítico | Pasaron más de 21 días sin registrarlo | Una reflexión obligatoria vencida, o dos o más encuentros vencidos | Alguno por debajo del 20 %, o sin estimación después de la Reflexión 1 |
+
+El criterio E cuenta recién después de la Reflexión 3. Las fechas límite por promoción llegan en la etapa 3.
+
+## Ver como docente o alumno
+
+La coordinación tiene un selector **Ver como** arriba a la derecha: muestra la página tal como la ve un docente o un alumno. La vista de alumno es de solo lectura. **Volver a Coordinador/a** regresa a la vista normal.
+
+## Datos de prueba
+
+`supabase/datos_prueba.sql` crea un *Docente de prueba* y cuatro alumnos de prueba, uno por color. Para borrarlos, ejecutá las dos líneas que están al principio del archivo.
+
 ## Blanquear claves y ver el estado de las cuentas
 
 En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una columna **Cuenta**:

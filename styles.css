@@ -313,3 +313,37 @@ details.traer ul{margin:4px 0 0;padding-left:20px;font-size:14px}
 .recordatorio .acts{margin-top:10px}
 #agAdic[hidden]{display:none}
 .card h2.h3{font-size:18px;margin:0 0 4px}
+
+/* ---- estado automático (Al día → Crítico) ---- */
+:root{--e-verde:light-dark(#1d7a3a,#52c77a);--e-amarillo:light-dark(#8a6100,#e8b93a);--e-naranja:light-dark(#b8460b,#fb8f4a);--e-rojo:light-dark(#b3261e,#ff6e61)}
+.est{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px 3px 8px;border-radius:999px;border:1px solid currentColor;line-height:1.3}
+.est .pt,.est-dot{width:10px;height:10px;border-radius:50%;background:currentColor;flex:none}
+.est.verde,.est-dot.verde{color:var(--e-verde)}.est.amarillo,.est-dot.amarillo{color:var(--e-amarillo)}.est.naranja,.est-dot.naranja{color:var(--e-naranja)}.est.rojo,.est-dot.rojo{color:var(--e-rojo)}
+.est-dot{display:inline-block;background:currentColor}
+.est.verde{background:color-mix(in srgb,var(--e-verde) 10%,var(--card))}.est.amarillo{background:color-mix(in srgb,var(--e-amarillo) 12%,var(--card))}
+.est.naranja{background:color-mix(in srgb,var(--e-naranja) 12%,var(--card))}.est.rojo{background:color-mix(in srgb,var(--e-rojo) 12%,var(--card))}
+.estado-ficha{margin:10px 0 0}
+.estado-ficha ul{margin:6px 0 0;padding-left:20px;font-size:14px}
+.estados{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.estados button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--field);background:var(--card);cursor:pointer;font-size:14px}
+.estados button b{font-variant-numeric:tabular-nums}
+.estados button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+table.tabla tr[class^=fila-] td:first-child{box-shadow:inset 4px 0 0 var(--line)}
+table.tabla tr.fila-amarillo td:first-child{box-shadow:inset 4px 0 0 var(--e-amarillo)}
+table.tabla tr.fila-naranja td:first-child{box-shadow:inset 4px 0 0 var(--e-naranja)}
+table.tabla tr.fila-rojo td:first-child{box-shadow:inset 4px 0 0 var(--e-rojo)}
+table.tabla tr.fila-verde td:first-child{box-shadow:inset 4px 0 0 var(--e-verde)}
+.rail .est-dot{width:12px;height:12px}
+ul.mis{list-style:none;margin:10px 0 0;padding:0}
+ul.mis li{padding:10px 0;border-top:1px solid var(--line)}ul.mis li:first-child{border-top:0}
+ul.mis .est{margin-top:6px}
+/* ---- ver como ---- */
+.vercomo{display:flex;align-items:center;gap:8px}
+.vercomo[hidden]{display:none}
+.vercomo label{margin:0;font-size:13px;color:var(--mute);white-space:nowrap}
+.vercomo select{min-height:44px;width:auto;max-width:220px;padding:6px 10px;font-size:14px}
+.como{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px max(4vw,16px);background:color-mix(in srgb,var(--acc) 10%,var(--card));border-bottom:1px solid color-mix(in srgb,var(--acc) 40%,transparent)}
+.como[hidden]{display:none}
+.como p{margin:0;font-size:14px}
+@media(max-width:700px){.who{flex-wrap:wrap}.vercomo{width:100%}.vercomo select{max-width:none;flex:1}}
+.recordatorio li b{display:inline}.recordatorio li{margin:4px 0}
