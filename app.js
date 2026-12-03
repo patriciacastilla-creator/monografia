@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=10';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=11';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -168,7 +168,7 @@ $('#fAuth').addEventListener('submit', async e => {
         if (/not confirmed/i.test(m)) aviso('err', '<b>Todavía no confirmaste tu correo.</b> Abrí el correo que te mandamos al crear la cuenta y tocá el enlace. Si no lo encontrás (mirá también en correo no deseado), pedí uno nuevo.', [{ t: 'Reenviar correo de confirmación', fn: ev => reenviar(em, ev.currentTarget) }]);
         else if (/Invalid login/i.test(m)) {
           const hab = await correoHabilitado(em);
-          if (hab === false) aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito. Si es tu correo, pedile a tu docente que te cargue.`);
+          if (hab === false) aviso('err', `<b>Ese correo no está cargado en el registro.</b> Revisá que esté bien escrito. Si está bien, pedile a tu docente o coordinador que te cargue con este correo y volvé a intentar.`);
           else aviso('err', '<b>Correo o contraseña incorrectos.</b> Revisá la contraseña (podés tocar “Mostrar”). Si es tu primera vez, tenés que crear la cuenta.', [{ t: 'Crear cuenta', fn: () => setModo('crear', false, true) }, { t: 'Olvidé mi contraseña', fn: () => setModo('recuperar', false, true) }]);
         } else aviso('err', esc(msgAuth(er)));
       }
@@ -177,7 +177,7 @@ $('#fAuth').addEventListener('submit', async e => {
   }
   await conBoton(btn, TXT.crear.wait, async () => {
     const hab = await correoHabilitado(em);
-    if (hab === false) { aviso('err', `<b>Ese correo no está cargado en el registro.</b> Revisá que esté bien escrito. Si está bien, pedile a tu docente que te cargue con este correo y volvé a intentar.`); errCampo('Email', 'Este correo no está en el registro.'); return; }
+    if (hab === false) { aviso('err', `<b>Ese correo no está cargado en el registro.</b> Revisá que esté bien escrito. Si está bien, pedile a tu docente o coordinador que te cargue con este correo y volvé a intentar.`); errCampo('Email', 'Este correo no está en el registro.'); return; }
     try {
       const d = await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } }));
       if (d && d.session) { await entrar(d.session); return; }
