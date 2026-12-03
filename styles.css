@@ -418,3 +418,12 @@ input[readonly],textarea[readonly]{background:var(--soft);color:var(--mute)}
 /* Los óvalos (estados) no se achican más que su texto; si no hay lugar, bajan de línea. */
 .cta{flex-shrink:0;max-width:100%}
 .critrep header,.docrep header,.asigrep header,.prev,.cprev{flex-wrap:wrap}
+
+/* Pasos del formulario "Mi pregunta": el rótulo "Paso N de 5" va adentro del recuadro. */
+fieldset.step>legend{float:left;width:100%;margin:0 0 6px;padding:0}
+fieldset.step>legend+*{clear:both}
+/* Opciones (Sí/No, tipo de modelo): cuando no entran en una fila, bajan como grilla prolija. */
+.seg{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);max-width:100%}
+.seg label{flex:1 1 auto;min-width:min(110px,100%)}
+.seg label{border-left:0;background:var(--card);justify-content:center;text-align:center;padding:6px 12px;line-height:1.25}
+fieldset.bloque .seg{display:grid;grid-template-columns:1fr 1fr}
