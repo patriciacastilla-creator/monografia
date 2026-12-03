@@ -77,11 +77,11 @@ erDiagram
 
 ### 6. Primer ingreso de la coordinación
 1. Abrí la página, escribí tu correo y una contraseña de 8 caracteres o más, y tocá **Crear cuenta**.
-2. Confirmá el correo que te llega y ingresá con **Ingresar**. Vas a ver el rol **Coordinación** y el **Panel de coordinación**.
+2. Confirmá el correo que te llega y ingresá con **Ingresar**. Vas a ver el rol **Coordinación** y las vistas **Reportes** y **Administración**.
 
 ## Dar de alta a los docentes
 
-1. En **Panel de coordinación → Docentes**, tocá **+ Docente** y cargá su correo y su nombre. Marcá “Coordinación” solo si también tiene que ver a todos los alumnos.
+1. En **Administración → Docentes**, tocá **+ Docente** y cargá su correo y su nombre. Marcá “Coordinación” solo si también tiene que ver a todos los alumnos.
 2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y ingresa: ve el rol **Docente** y solo a sus alumnos.
 3. Para quitar a un docente, primero reasigná sus alumnos (abrí cada alumno → **Editar alumno** → **Supervisor**). La página no deja quitar a un docente que todavía supervisa alumnos.
 
@@ -140,7 +140,7 @@ La coordinación tiene un selector **Ver como** arriba a la derecha: muestra la 
 
 ## Blanquear claves y ver el estado de las cuentas
 
-En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una columna **Cuenta**:
+En **Administración**, las tablas de docentes y de cuentas de alumnos tienen una columna **Cuenta**:
 
 | Estado | Qué significa |
 | --- | --- |
@@ -211,7 +211,12 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 
 ## Etapa 3 (`supabase/etapa3.sql`)
 
-- **Fechas límite por promoción** (Panel › Promociones › *Fechas límite*): la coordinación fija la fecha máxima de cada encuentro (Consulta 1 … Reflexión 3). Entran en los colores y avisan antes al docente (en *Mis alumnos*) y al alumno (en *Mi avance*).
-- **Reglas del estado** (Panel › *Reglas del estado* › *Ajustar*): porcentajes de los criterios A–E y días de aviso y de atraso que definen Al día, Aceptable, En riesgo y Crítico.
-- **Traspasar alumnos** (Panel › Carga de docentes): pasa los alumnos de un docente a otros que cubran la asignatura y tengan cupo; la nota queda en el historial y en las notas privadas.
+- **Fechas límite por promoción** (Administración › Promociones › *Fechas límite*): la coordinación fija la fecha máxima de cada encuentro (Consulta 1 … Reflexión 3). Entran en los colores y avisan antes al docente (en *Mis alumnos*) y al alumno (en *Mi avance*).
+- **Reglas del estado** (Administración › *Reglas del estado* › *Ajustar*): porcentajes de los criterios A–E y días de aviso y de atraso que definen Al día, Aceptable, En riesgo y Crítico.
+- **Traspasar alumnos** (Administración › Docentes): pasa los alumnos de un docente a otros que cubran la asignatura y tengan cupo; la nota queda en el historial y en las notas privadas.
 - **Registro para el formulario EE/RPF** (ficha del alumno): mes, año del PD e iniciales del supervisor de las tres reflexiones, con botón para copiar y marca de “anotado en el formulario”.
+
+### Vistas de la coordinación
+
+- **Reportes** (al ingresar): alumnos por estado, docentes con sus alumnos asignados y monografías por asignatura con cada docente y su cantidad de alumnos.
+- **Administración**: docentes (alta, asignaturas, traspaso, cuentas), cuentas de alumnos, promociones con fechas límite y reglas del estado.
