@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=22';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=23';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -720,13 +720,13 @@ const critPromo = codigo => (CRITP[codigo] && CRITP[codigo].length) ? CRITP[codi
 function criteriosAdminHTML() {
   const filas = promos.map(p => {
     const C = critPromo(p.codigo), fijo = p.finalizada, bloq = !fijo && conEstim(p.codigo);
-    const est = fijo ? '<span class="cta no">Fijos: promoción finalizada</span>' : bloq ? '<span class="cta pend">Solo textos: ya hay estimaciones</span>' : '<span class="cta ok">Editables</span>';
+    const est = fijo ? '<span class="cta no">Fijos: promoción finalizada</span>' : bloq ? '<span class="cta no">Fijos: ya hay correcciones</span>' : '<span class="cta ok">Editables</span>';
     return `<article class="critrep"><header><div><h4>${esc(p.nombre)}</h4><p class="hint">${C ? C.map(x => x.k + ' ' + x.max).join(' · ') + ' · Total ' + totMax(C) + ' puntos' : 'Sin criterios propios: usa los de la base (Guía 2027)'}</p></div>${est}</header>
-    <div class="acts"><button class="btn sm ${fijo ? '' : 'pri'}" type="button" data-act="critEdit" data-id="${esc(p.codigo)}">${fijo ? 'Ver' : 'Editar'}</button>${fijo || bloq ? '' : ` <button class="btn sm" type="button" data-act="critCopy" data-id="${esc(p.codigo)}">Copiar de otra promoción</button>`}</div></article>`;
+    <div class="acts"><button class="btn sm ${fijo || bloq ? '' : 'pri'}" type="button" data-act="critEdit" data-id="${esc(p.codigo)}">${fijo || bloq ? 'Ver' : 'Editar'}</button>${fijo || bloq ? '' : ` <button class="btn sm" type="button" data-act="critCopy" data-id="${esc(p.codigo)}">Copiar de otra promoción</button>`}</div></article>`;
   }).join('');
   return `<section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Criterios por promoción</h3>
   <p class="hint">Cada promoción se evalúa con los criterios de la guía de su examen. Son los mismos para todas las asignaturas. Para un año nuevo, copiá los del anterior y modificalos.</p>
-  <ul class="hint reglas-crit"><li><b>Promoción finalizada:</b> sus criterios quedan fijos. Si la reabrís, se pueden volver a editar.</li><li><b>Con estimaciones cargadas:</b> se pueden corregir nombres, preguntas y descriptores, pero no los puntajes, las bandas ni la lista de criterios.</li></ul>
+  <ul class="hint reglas-crit"><li><b>Promoción finalizada:</b> sus criterios quedan fijos. Si la reabrís, se pueden volver a editar.</li><li><b>Con correcciones cargadas</b> (un docente ya estimó criterios de algún alumno de la promoción): los criterios quedan fijos y no se pueden modificar.</li></ul>
   ${promos.length ? `<div class="repgrid">${filas}</div>` : '<p class="hint">Todavía no hay promociones.</p>'}</section>`;
 }
 function formCopiarCrit(p) {
@@ -743,10 +743,10 @@ function formCopiarCrit(p) {
 let MC = null;
 function formCritPromo(p) {
   if (!p) return;
-  const fijo = !!p.finalizada, bloq = !fijo && conEstim(p.codigo), L = { ...LETRAS, ...(LETRASP[p.codigo] || {}) };
+  const fin = !!p.finalizada, bloq = !fin && conEstim(p.codigo), fijo = fin || bloq, L = { ...LETRAS, ...(LETRASP[p.codigo] || {}) };
   MC = { p, fijo, bloq, crit: JSON.parse(JSON.stringify(critPromo(p.codigo) || CRIT)).map(x => ({ k: x.k, n: x.n, max: x.max, q: x.q || '', b: x.b.map(b => ({ d: b[0], h: b[1], t: b[2] })) })), L };
   openPanel(`<h2>Criterios · ${esc(p.nombre)}</h2>
-  ${fijo ? '<p class="aviso">La promoción está finalizada: los criterios quedan fijos. Para cambiarlos, reabrila en Promociones.</p>' : bloq ? '<p class="aviso">Ya hay estimaciones cargadas en esta promoción: podés corregir nombres, preguntas y descriptores, pero no los puntajes, las bandas ni la lista de criterios.</p>' : '<p class="hint">Cada criterio tiene un código de una letra, su puntaje máximo y bandas que van de 1 al máximo, sin huecos (por ejemplo 1–2, 3–4, 5–6). El 0 es “no alcanza ningún nivel”.</p>'}
+  ${fin ? '<p class="aviso">La promoción está finalizada: los criterios quedan fijos. Para cambiarlos, reabrila en Promociones.</p>' : bloq ? '<p class="aviso">Esta promoción ya tiene correcciones cargadas con estos criterios: quedan fijos y no se pueden modificar. Para otro año, creá la promoción y copialos desde acá.</p>' : '<p class="hint">Cada criterio tiene un código de una letra, su puntaje máximo y bandas que van de 1 al máximo, sin huecos (por ejemplo 1–2, 3–4, 5–6). El 0 es “no alcanza ningún nivel”.</p>'}
   <div id="crEd"></div><p class="ferr" id="feCr" role="alert"></p>
   ${fijo ? '<div class="pact"><button class="btn pri" type="button" data-act="close">Cerrar</button></div>' : acts}`, fijo ? null : async () => {
     const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };

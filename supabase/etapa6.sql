@@ -3,8 +3,8 @@
 -- - Cada promoción tiene su juego de criterios, bandas y descriptores
 --   de la calificación prevista (A–E).
 -- - Promoción finalizada: sus criterios quedan fijos.
--- - Si ya hay estimaciones: se pueden corregir textos, pero no
---   puntajes, bandas ni la lista de criterios.
+-- - Si ya hay estimaciones (correcciones) de alumnos de la promoción:
+--   los criterios quedan fijos (nada se puede modificar).
 -- Se puede ejecutar más de una vez.
 -- =====================================================================
 
@@ -62,19 +62,8 @@ begin
   if promo_finalizada(p) then
     raise exception 'Los criterios de % están fijos: la promoción está finalizada. Reabrila para cambiarlos', nom;
   end if;
-  if tg_table_name <> 'letras_promo' and promo_con_estimaciones(p) then
-    if tg_op in ('INSERT', 'DELETE') then
-      raise exception 'Ya hay estimaciones de criterios en %: no se pueden agregar ni quitar criterios ni bandas. Sí podés corregir los textos', nom;
-    end if;
-    if tg_table_name = 'criterios_promo' then
-      if new.puntaje_max <> old.puntaje_max or new.codigo <> old.codigo then
-        raise exception 'Ya hay estimaciones de criterios en %: el puntaje máximo no se puede cambiar. Sí podés corregir los textos', nom;
-      end if;
-    elsif tg_table_name = 'niveles_promo' then
-      if new.desde <> old.desde or new.hasta <> old.hasta or new.criterio <> old.criterio then
-        raise exception 'Ya hay estimaciones de criterios en %: las bandas no se pueden cambiar. Sí podés corregir los descriptores', nom;
-      end if;
-    end if;
+  if promo_con_estimaciones(p) then
+    raise exception 'Los criterios de % están fijos: ya hay correcciones (estimaciones) cargadas con estos criterios', nom;
   end if;
   return coalesce(new, old);
 end $$;
@@ -121,16 +110,8 @@ language plpgsql volatile security definer set search_path = public as $$
 declare c jsonb; b jsonb; i int := 0; l text;
 begin
   if not es_coordinador() then raise exception 'Solo la coordinación puede cambiar los criterios'; end if;
-  if promo_con_estimaciones(p_promo) then
-    -- Solo textos: nombre, pregunta y descriptores.
-    for c in select * from jsonb_array_elements(p_crit) loop
-      update criterios_promo set nombre = c->>'nombre', pregunta = nullif(c->>'pregunta', '')
-        where promocion = p_promo and codigo = c->>'codigo';
-      for b in select * from jsonb_array_elements(c->'bandas') loop
-        update niveles_promo set descriptor = b->>'descriptor'
-          where promocion = p_promo and criterio = c->>'codigo' and desde = (b->>'desde')::int;
-      end loop;
-    end loop;
+  if promo_finalizada(p_promo) or promo_con_estimaciones(p_promo) then
+    raise exception 'Los criterios de esta promoción están fijos: ya tiene correcciones cargadas o está finalizada';
   else
     delete from criterios_promo where promocion = p_promo;
     for c in select * from jsonb_array_elements(p_crit) loop
