@@ -106,6 +106,17 @@ Reglas que la base de datos no deja saltear:
 
 La lista oficial de asignaturas disponibles cambia en cada convocatoria (*Procedimientos de evaluación del Programa del Diploma*). La tabla `asignaturas_ib` tiene una columna `activa` para ajustarla.
 
+## Agenda de encuentros y recordatorios (etapa 2)
+
+Después de `etapa1.sql`, ejecutá **`supabase/etapa2.sql`**.
+
+- El docente (o la coordinación) **agenda cada encuentro** del modelo del IB con fecha, hora, duración y lugar, desde la ficha del alumno → **Agenda de encuentros**. Para cambiar la fecha se edita el turno; no se puede agendar dos veces el mismo encuentro.
+- También puede agregar **encuentros obligatorios adicionales** para un alumno, con nombre, motivo y qué tiene que traer.
+- Al **registrar el encuentro** desde la agenda (o eligiendo el turno en el formulario), el turno queda como realizado. Si se borra el registro, vuelve a programado.
+- El **alumno ve su agenda** en “Mi avance”, con lo que tiene que llevar, y recibe un **aviso al ingresar** en los 3 días previos. Puede **agregar cada encuentro a su calendario** (archivo .ics con alarmas un día antes y dos horas antes, o Google Calendar).
+- El docente ve un aviso con sus encuentros de los próximos 3 días y los que pasaron sin registrar.
+- **Recordatorio por correo:** pendiente. Necesita un servicio de correo propio (SMTP) configurado en Supabase.
+
 ## Blanquear claves y ver el estado de las cuentas
 
 En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una columna **Cuenta**:

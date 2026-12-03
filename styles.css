@@ -292,3 +292,24 @@ fieldset.bloque .seg label{justify-content:center;text-align:center;min-height:4
 .doclist .op{flex-wrap:wrap;row-gap:4px}
 .doclist .op .b{white-space:normal;margin-left:30px}
 @media(min-width:520px){.doclist .op .b{margin-left:0}}
+
+/* ---- etapa 2: agenda y recordatorios ---- */
+.aglist{list-style:none;margin:12px 0 0;padding:0}
+.ag{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.ag:first-child{border-top:0}
+.agf{width:56px;height:60px;border-radius:10px;border:1px solid var(--field);display:grid;place-content:center;text-align:center;line-height:1}
+.agf b{font-size:22px}.agf span{font-size:12px;color:var(--mute);margin-top:4px;text-transform:lowercase}
+.ag.venc .agf{border-color:var(--bad)}
+.ag.realizado .agf{background:var(--soft)}
+.agt{margin:0;font-weight:600;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.agc .hint{margin:4px 0 0}
+.agc .acts{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px}
+.agc a.btn{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+details.traer ul{margin:4px 0 0;padding-left:20px;font-size:14px}
+.recordatorio{border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 8%,var(--card));border-left:4px solid var(--accb);border-radius:0 12px 12px 0;padding:14px 16px;margin:0 0 16px}
+.recordatorio b{display:block}
+.recordatorio p{margin:6px 0 0;font-size:14px}
+.recordatorio ul{margin:8px 0 0;padding-left:18px;font-size:14px}
+.recordatorio .acts{margin-top:10px}
+#agAdic[hidden]{display:none}
+.card h2.h3{font-size:18px;margin:0 0 4px}

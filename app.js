@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=14';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=15';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -20,7 +20,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ---------- estado ---------- */
 let rol = null, email = '', TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [];
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [];
 let sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -51,6 +51,17 @@ const alumnosVis = () => rol !== 'coordinador' || filtro === 'todos' ? alumnos :
 const banda = (c, p) => p === null || p === undefined ? null : c.b.find(x => p >= x[0] && p <= x[1]);
 const pv = (c, k) => { const v = c && c[k]; return v && v.p !== '' && v.p != null ? Number(v.p) : null; };
 const tot = c => CRIT.reduce((s, x) => s + (pv(c, x.k) || 0), 0);
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const fHora = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const fDiaLargo = iso => { const d = new Date(iso); return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + (MES[d.getMonth()] || '') + ' · ' + fHora(iso); };
+const isoLocal = iso => { const d = new Date(iso); return { f: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), h: fHora(iso) }; };
+const agDe = id => agenda.filter(x => x.alumno_id === id && x.estado !== 'cancelado').sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+const tituloAg = x => x.adicional ? x.titulo : (TT[x.tipo] || TT.otra).t;
+const traerAg = x => x.adicional ? String(x.traer || '').split('\n').map(t => t.trim()).filter(Boolean) : ((TT[x.tipo] || {}).pedir || []);
+const finAg = x => new Date(new Date(x.inicio).getTime() + (Number(x.duracion_min) || 30) * 60000);
+const vencidoAg = x => x.estado === 'programado' && finAg(x) < new Date();
+const diasHasta = iso => { const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(iso); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 864e5); };
+const cuandoTxt = iso => { const n = diasHasta(iso); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : n > 1 && n < 7 ? 'el ' + DIAS[new Date(iso).getDay()] : 'el ' + fDiaLargo(iso).split(' · ')[0]; };
 const encDe = id => encuentros.filter(e => e.alumno_id === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.creado).localeCompare(String(a.creado)));
 const histCrit = id => encDe(id).filter(e => e.crit).slice().reverse();
 
@@ -277,7 +288,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -290,8 +301,9 @@ async function cargar() {
     q(sb.from('asignaturas_ib').select('*').order('orden')),
     q(sb.from('docente_asignaturas').select('*')),
     q(sb.from('promociones').select('*').order('codigo')),
-    q(sb.from('historial_alumno').select('*').order('fecha', { ascending: false }))]);
-  docentes = dc; asigs = ai; promos = pr; hist = hi;
+    q(sb.from('historial_alumno').select('*').order('fecha', { ascending: false })),
+    q(sb.from('agenda').select('*').order('inicio'))]);
+  docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag;
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
   TIPOS = ti.map(t => ({ k: t.codigo, t: t.nombre, d: t.descripcion, et: t.etapa || '', ob: t.obligatoria, pedir: t.pedir || [], preg: t.preguntas || [] }));
   TT = Object.fromEntries(TIPOS.map(x => [x.k, x]));
@@ -387,7 +399,7 @@ function renderDocente() {
   else if (!a) main = `<div class="card empty"><h2>Empezá por un alumno</h2><p>Registrá a cada estudiante con el correo con el que va a iniciar sesión y asignale un docente. Cuando cree su cuenta con ese correo, va a ver su avance, escribir sus reflexiones y completar su pregunta.</p><button class="btn acc" type="button" data-act="newA">+ Agregar primer alumno</button></div>`;
   else {
     const p = priv[a.id] || {}, es = encDe(a.id), nRef = reflex.filter(r => r.alumno_id === a.id).length, pr = props[a.id];
-    main = tabsHTML([['seg', 'Seguimiento'], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
+    main = avisosDocHTML() + tabsHTML([['seg', 'Seguimiento'], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
     if (tab === 'seg') {
       const sc = escala(a.id), min = es.reduce((s, e) => s + (Number(e.duracion_min) || 0), 0), nx = sc.next;
       main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p><p class="tema">Docente: ${a.supervisor ? esc(nomDoc(a.supervisor)) : '<span class="alerta">Sin docente</span>'}</p>${fichaAsigHTML(a)}</div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
@@ -398,6 +410,7 @@ function renderDocente() {
       ${nx ? `<div class="guia"><b>Próximo: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatoria)' : ''} — ${esc(TT[nx].et)}</b><b>Pedile que traiga</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : ''}
       ${critHTML(a.id, false)}
       <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button>${rol === 'coordinador' ? '<button class="btn del" type="button" data-act="delA">Borrar alumno</button>' : ''}</div>${historialHTML(a)}</section>
+      ${agendaDocHTML(a)}
       <div class="log"><h3>Bitácora · ${es.length} encuentro${es.length === 1 ? '' : 's'}</h3>${es.map(e => encHTML(e, false)).join('') || '<div class="card empty"><p>Sin encuentros registrados.</p></div>'}</div>`;
     } else if (tab === 'refl') {
       const rs = reflex.filter(r => r.alumno_id === a.id);
@@ -407,6 +420,105 @@ function renderDocente() {
     }
   }
   $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>Alumnos</h2>${rol === 'coordinador' ? '<button class="btn sm" type="button" data-act="newA">+ Alumno</button>' : ''}</div>${filtroHTML}<div class="rail" id="rail">${rail}</div></aside><section class="principal" aria-label="Seguimiento del alumno">${main}</section></div>`;
+}
+
+/* ---------- agenda ---------- */
+function chipEstadoAg(x, paraAlumno) {
+  if (x.estado === 'realizado') return '<span class="cta ok">Realizado</span>';
+  if (vencidoAg(x)) return paraAlumno ? '<span class="cta no">Ya pasó</span>' : '<span class="cta mal">Pasó la fecha sin registrar</span>';
+  const n = diasHasta(x.inicio);
+  return n <= 3 ? `<span class="cta pend">${n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : 'En ' + n + ' días'}</span>` : '<span class="cta no">Programado</span>';
+}
+function filaAgHTML(x, paraAlumno) {
+  const d = new Date(x.inicio), tr = traerAg(x);
+  return `<li class="ag ${x.estado}${vencidoAg(x) ? ' venc' : ''}"><div class="agf" aria-hidden="true"><b>${d.getDate()}</b><span>${esc((MES[d.getMonth()] || '').slice(0, 3))}</span></div>
+  <div class="agc"><p class="agt">${esc(tituloAg(x))} ${x.adicional ? '<span class="chip">Obligatorio adicional</span>' : TT[x.tipo]?.ob ? '<span class="chip">Reflexión obligatoria</span>' : ''} ${chipEstadoAg(x, paraAlumno)}</p>
+  <p class="hint">${esc(fDiaLargo(x.inicio))} · ${x.duracion_min} min${x.lugar ? ' · ' + esc(x.lugar) : ''}</p>
+  ${x.adicional && x.motivo ? `<p class="hint">Motivo: ${esc(x.motivo)}</p>` : ''}
+  ${x.estado === 'programado' && tr.length ? `<details class="traer"><summary class="sumario">${paraAlumno ? 'Qué tenés que llevar' : 'Qué tiene que traer'} (${tr.length})</summary><ul>${tr.map(t => '<li>' + esc(t) + '</li>').join('')}</ul></details>` : ''}
+  <div class="acts">${paraAlumno
+    ? (x.estado === 'programado' && !vencidoAg(x) ? `<button class="btn sm" type="button" data-act="ics" data-id="${esc(x.id)}">Agregar a mi calendario</button><a class="btn sm" href="${esc(gcalURL(x))}" target="_blank" rel="noopener">Google Calendar</a>` : '')
+    : (x.estado === 'programado' ? `<button class="btn sm" type="button" data-act="regAg" data-id="${esc(x.id)}">Registrar encuentro</button><button class="btn sm" type="button" data-act="editAg" data-id="${esc(x.id)}">Cambiar fecha</button><button class="btn sm del" type="button" data-act="canAg" data-id="${esc(x.id)}">Cancelar</button>` : '')}</div></div></li>`;
+}
+function agendaDocHTML(a) {
+  const xs = agDe(a.id), prox = xs.filter(x => x.estado === 'programado'), hechos = xs.filter(x => x.estado === 'realizado');
+  return `<section class="card agenda" style="margin-top:16px"><div class="top"><h3 style="margin:0">Agenda de encuentros</h3><button class="btn" type="button" data-act="newAg">+ Agendar encuentro</button></div>
+  <p class="hint">${esc(a.codigo)} ve esta agenda y recibe un aviso al ingresar en los 3 días previos. También puede agregarla a su calendario.</p>
+  ${prox.length ? `<ol class="aglist">${prox.map(x => filaAgHTML(x, false)).join('')}</ol>` : '<p class="hint">No hay encuentros agendados. Agendá el próximo para que le llegue el aviso.</p>'}
+  ${hechos.length ? `<details class="hist"><summary class="sumario">Realizados (${hechos.length})</summary><ol class="aglist">${hechos.map(x => filaAgHTML(x, false)).join('')}</ol></details>` : ''}</section>`;
+}
+function avisosDocHTML() {
+  if (rol === 'coordinador' && filtro !== 'mios') return '';
+  const mios = new Set(alumnos.filter(a => a.supervisor === email).map(a => a.id));
+  const xs = agenda.filter(x => mios.has(x.alumno_id) && x.estado === 'programado' && ((diasHasta(x.inicio) >= 0 && diasHasta(x.inicio) <= 3) || vencidoAg(x))).sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+  if (!xs.length) return '';
+  const nom = id => (alumnos.find(a => a.id === id) || {}).codigo || '';
+  return `<div class="recordatorio doc" role="status"><b>Tus próximos encuentros</b><ul>${xs.map(x => `<li>${vencidoAg(x) ? '<span class="cta mal">Sin registrar</span> ' : ''}<b>${esc(nom(x.alumno_id))}</b> · ${esc(tituloAg(x))} · ${vencidoAg(x) ? 'fue el ' + esc(fDiaLargo(x.inicio)) : esc(cuandoTxt(x.inicio)) + ' a las ' + esc(fHora(x.inicio))}</li>`).join('')}</ul></div>`;
+}
+function recordatorioAlumnoHTML(a) {
+  const x = agDe(a.id).find(y => y.estado === 'programado' && !vencidoAg(y) && diasHasta(y.inicio) <= 3);
+  if (!x) return '';
+  const tr = traerAg(x);
+  return `<div class="recordatorio" role="status"><b>${esc(cap(cuandoTxt(x.inicio)))} a las ${esc(fHora(x.inicio))} tenés ${esc(tituloAg(x))}${x.lugar ? ' · ' + esc(x.lugar) : ''}</b>${tr.length ? `<p>Llevá: ${esc(tr.join('; '))}.</p>` : ''}<div class="acts"><button class="btn sm" type="button" data-act="ics" data-id="${esc(x.id)}">Agregar a mi calendario</button></div></div>`;
+}
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+function agendaAlumnoHTML(a) {
+  const xs = agDe(a.id).filter(x => x.estado === 'programado' && !vencidoAg(x));
+  return `<section class="card agenda"><h2 class="h3">Tus próximos encuentros</h2>
+  ${xs.length ? `<p class="hint">Los agenda tu docente. Guardalos en tu calendario para recibir la alarma en el celular.</p><ol class="aglist">${xs.map(x => filaAgHTML(x, true)).join('')}</ol>` : '<p class="hint">Tu docente todavía no agendó tu próximo encuentro.</p>'}</section>`;
+}
+// Calendario: archivo .ics (celular y computadora) y enlace de Google Calendar.
+const icsFecha = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+const icsTxt = t => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, m => '\\' + m);
+function descAg(x) { const tr = traerAg(x); return 'Monografía IB · ' + tituloAg(x) + (x.adicional && x.motivo ? '\nMotivo: ' + x.motivo : '') + (tr.length ? '\nLlevá: ' + tr.join('; ') : '') + '\n' + volver(); }
+function descargarICS(x) {
+  const ini = new Date(x.inicio), fin = finAg(x);
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Seguimiento de Monografia IB//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    'UID:' + x.id + '@monografia', 'DTSTAMP:' + icsFecha(new Date()), 'DTSTART:' + icsFecha(ini), 'DTEND:' + icsFecha(fin),
+    'SUMMARY:' + icsTxt('Monografía: ' + tituloAg(x)), 'DESCRIPTION:' + icsTxt(descAg(x)), x.lugar ? 'LOCATION:' + icsTxt(x.lugar) : '',
+    'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt('Mañana: ' + tituloAg(x)), 'END:VALARM',
+    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt('En 2 horas: ' + tituloAg(x)), 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })), l = document.createElement('a');
+  l.href = url; l.download = 'Monografia_' + tituloAg(x).replace(/[^\w]+/g, '_') + '.ics'; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast('Abrí el archivo descargado para agregarlo a tu calendario.');
+}
+function gcalURL(x) {
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: 'Monografía: ' + tituloAg(x), dates: icsFecha(new Date(x.inicio)) + '/' + icsFecha(finAg(x)), details: descAg(x) });
+  if (x.lugar) p.set('location', x.lugar);
+  return 'https://calendar.google.com/calendar/render?' + p.toString();
+}
+function formAgenda(x) {
+  const a = alumnos.find(y => y.id === sel); if (!a) return;
+  const ocupados = new Set(agenda.filter(y => y.alumno_id === a.id && y.estado !== 'cancelado' && y.tipo && (!x || y.id !== x.id)).map(y => y.tipo));
+  const hechos = new Set(encDe(a.id).map(e => e.tipo));
+  const libres = ORDEN.filter(k => !ocupados.has(k) && !hechos.has(k));
+  x = x || { tipo: libres[0] || null, adicional: !libres.length, duracion_min: 30 };
+  const l = x.inicio ? isoLocal(x.inicio) : { f: '', h: '' };
+  const valTipo = x.adicional ? '__adic' : x.tipo;
+  openPanel(`<h2>${x.id ? 'Cambiar fecha del encuentro' : 'Agendar encuentro'}</h2><p class="hint">${esc(a.codigo)} lo ve en su agenda y recibe un aviso al ingresar en los 3 días previos.</p>
+  <label for="agt">Encuentro</label><select id="agt" name="tipo" ${x.id ? 'disabled' : ''}>${ORDEN.filter(k => libres.includes(k) || k === x.tipo).map(k => `<option value="${esc(k)}" ${valTipo === k ? 'selected' : ''}>${esc(TT[k].t)} · ${esc(TT[k].d)}${TT[k].ob ? ' (obligatoria)' : ''}</option>`).join('')}<option value="__adic" ${valTipo === '__adic' ? 'selected' : ''}>Encuentro obligatorio adicional</option></select>
+  ${!x.id && libres.length < ORDEN.length ? '<p class="hint">Solo aparecen los encuentros del modelo que todavía no están hechos ni agendados.</p>' : ''}
+  <div id="agAdic" ${valTipo === '__adic' ? '' : 'hidden'}>
+    <label for="agti">Nombre del encuentro</label><input id="agti" name="titulo" maxlength="80" value="${esc(x.titulo)}" placeholder="Revisión de la metodología" aria-describedby="feAgti"><p class="ferr" id="feAgti"></p>
+    <label for="agmo">Motivo (lo ve el alumno)</label><textarea id="agmo" name="motivo" style="min-height:60px" placeholder="Los datos de la prueba piloto no alcanzan para comparar los modelos.">${esc(x.motivo)}</textarea>
+    <label for="agtr">Qué tiene que traer (una cosa por renglón)</label><textarea id="agtr" name="traer" style="min-height:70px" placeholder="Tabla con los resultados de la prueba piloto">${esc(x.traer)}</textarea>
+  </div>
+  <div class="row2"><div><label for="agf">Fecha</label><input id="agf" type="date" name="fecha" required value="${esc(l.f)}" aria-describedby="feAgf"><p class="ferr" id="feAgf"></p></div><div><label for="agh">Hora</label><input id="agh" type="time" name="hora" required value="${esc(l.h)}" step="300"></div></div>
+  <div class="row2"><div><label for="agd">Duración</label><select id="agd" name="duracion">${[15, 20, 30, 45, 60, 90].map(m => `<option value="${m}" ${Number(x.duracion_min) === m ? 'selected' : ''}>${m} min</option>`).join('')}</select></div><div><label for="agl">Lugar o enlace</label><input id="agl" name="lugar" maxlength="200" value="${esc(x.lugar)}" placeholder="Aula 12 o enlace de Meet"></div></div>${acts}`, async fd => {
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    const tipo = x.id ? valTipo : fd.get('tipo'), adic = tipo === '__adic';
+    $('#feAgti').textContent = ''; $('#feAgf').textContent = '';
+    if (adic && !(fd.get('titulo') || '').trim()) { $('#feAgti').textContent = 'Escribí un nombre para el encuentro.'; $('#agti').focus(); reactivar(); return; }
+    const inicio = new Date(fd.get('fecha') + 'T' + fd.get('hora'));
+    if (isNaN(inicio)) { $('#feAgf').textContent = 'Elegí una fecha y una hora.'; $('#agf').focus(); reactivar(); return; }
+    if (!x.id && inicio < new Date()) { $('#feAgf').textContent = 'Esa fecha ya pasó. Para un encuentro que ya se hizo, usá “Registrar encuentro”.'; $('#agf').focus(); reactivar(); return; }
+    const d = { inicio: inicio.toISOString(), duracion_min: Number(fd.get('duracion')) || 30, lugar: (fd.get('lugar') || '').trim() || null };
+    if (adic) Object.assign(d, { titulo: fd.get('titulo').trim(), motivo: (fd.get('motivo') || '').trim() || null, traer: (fd.get('traer') || '').trim() || null });
+    if (x.id) await q(sb.from('agenda').update(d).eq('id', x.id));
+    else await q(sb.from('agenda').insert({ ...d, alumno_id: a.id, adicional: adic, tipo: adic ? null : tipo }));
+    closePanel(); toast(x.id ? 'Fecha cambiada. ' + a.codigo + ' ya ve la fecha nueva.' : 'Encuentro agendado. ' + a.codigo + ' ya lo ve en su agenda.'); await recargar();
+  });
 }
 
 function fichaAsigHTML(a) {
@@ -455,6 +567,7 @@ function renderAlumno() {
   let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
+    main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a);
     main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu docente: ${esc(nomDoc(a.supervisor))}</p>${a.asignatura1 ? `<p class="tema">Asignatura: ${esc(descAsig(a))}${a.promocion ? ' · Promoción ' + esc(nomPromo(a.promocion)) : ''}</p>` : ''}
     <div class="pi"><b>Tu pregunta de investigación (registrada por tu docente)</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular. Trabajala en “Mi pregunta”.</span>'}</div>
     ${sc.html}
@@ -501,6 +614,11 @@ document.addEventListener('click', async ev => {
     else if (act === 'delD') { const d = docentes.find(x => x.email === b.dataset.id); if (d) confirmar(`¿Quitar a ${d.nombre || d.email} como docente? Ya no va a poder ingresar al registro.`, async () => { await q(sb.from('docentes').delete().eq('email', d.email)); toast('Docente quitado'); await recargar(); }); }
     else if (act === 'blanq') blanquear(b.dataset.id);
     else if (act === 'guardarCupo') await guardarCupo();
+    else if (act === 'newAg') formAgenda();
+    else if (act === 'editAg') formAgenda(agenda.find(x => x.id === b.dataset.id));
+    else if (act === 'regAg') { const x = agenda.find(y => y.id === b.dataset.id); if (x) formEnc(null, x); }
+    else if (act === 'canAg') { const x = agenda.find(y => y.id === b.dataset.id); if (x) { $('#dlgYes').textContent = 'Cancelar encuentro'; confirmar(`¿Cancelar ${tituloAg(x)} del ${fDiaLargo(x.inicio)}? Desaparece de la agenda del alumno.`, async () => { await q(sb.from('agenda').update({ estado: 'cancelado' }).eq('id', x.id)); toast('Encuentro cancelado'); await recargar(); }); } }
+    else if (act === 'ics') { const x = agenda.find(y => y.id === b.dataset.id); if (x) descargarICS(x); }
     else if (act === 'newP') formPromocion();
     else if (act === 'finP' || act === 'reabP') { const p = promos.find(x => x.codigo === b.dataset.id); if (p) { const fin = act === 'finP', n = alumnos.filter(a => a.promocion === p.codigo).length; $('#dlgYes').textContent = fin ? 'Finalizar' : 'Reabrir'; confirmar(fin ? `¿Finalizar la promoción ${p.nombre}? Sus ${n} alumno${n === 1 ? '' : 's'} dejan de ocupar lugar en el cupo de sus docentes. Sus registros se conservan.` : `¿Reabrir la promoción ${p.nombre}? Sus ${n} alumno${n === 1 ? '' : 's'} vuelven a ocupar lugar en el cupo de sus docentes.`, async () => { await q(sb.from('promociones').update({ finalizada: fin }).eq('codigo', p.codigo)); toast(fin ? 'Promoción finalizada' : 'Promoción reabierta'); await recargar(); }); } }
     else if (act === 'newE') formEnc();
@@ -520,6 +638,7 @@ function msgDb(e) {
   if (/row-level security/i.test(m)) return 'no tenés permiso para hacer ese cambio.';
   if (/duplicate key/i.test(m)) return 'ese correo ya está registrado.';
   if (/check constraint/i.test(m) && /cupo/i.test(m)) return 'el cupo tiene que ser un número entre 1 y 10.';
+  if (/agenda_tipo_unico/i.test(m)) return 'ese encuentro ya está agendado. Cambiá su fecha en lugar de agendarlo de nuevo.';
   return m;
 }
 document.addEventListener('change', e => {
@@ -572,7 +691,8 @@ $('#dlgNo').addEventListener('click', cerrarDlg);
 $('#panel').addEventListener('change', e => {
   if (['itinerario', 'asignatura1', 'asignatura2', 'cursa1', 'cursa2', 'promocion'].includes(e.target.name)) actualizarFormAlumno();
   if (e.target.name === 'supervisor') { const rm = $('#rowMot'); if (rm && fA) rm.hidden = (e.target.value || null) === (fA.supervisor || null) && rm.hidden; if (rm && fA && (e.target.value || null) !== (fA.supervisor || null)) rm.hidden = false; $('#feDoc').textContent = ''; }
-  if (e.target.id === 'et') { const g = $('#guiaE'); if (g) g.innerHTML = guiaHTML(e.target.value, null); }
+  if (e.target.id === 'et') { const g = $('#guiaE'); if (g) g.innerHTML = guiaHTML(e.target.value, null); const s = $('#eag'); if (s && !s.dataset.fijo) { const m = [...s.options].find(o => o.dataset.tipo === e.target.value); s.value = m ? m.value : ''; } }
+  if (e.target.id === 'agt') $('#agAdic').hidden = e.target.value !== '__adic';
   if (e.target.dataset && e.target.dataset.crit) pintarCrit(e.target.dataset.crit);
 });
 $('#panel').addEventListener('input', () => { if ($('#infPrev')) pintarInforme(); });
@@ -721,7 +841,7 @@ function renderPanel() {
     <td><span class="dot ${esc(r.sem)}"></span> ${esc(SEM[r.sem] || '–')}</td>
     <td class="n">${r.ref}/3</td>
     <td>${r.ult ? esc(fcorta(r.ult.fecha)) + '<br><span class="hint">hace ' + r.dias + ' día' + (r.dias === 1 ? '' : 's') + '</span>' : '–'}</td>
-    <td>${r.nx ? esc(TT[r.nx].t) : 'Completo'}</td>
+    <td>${(() => { const p = agDe(a.id).find(x => x.estado === 'programado'); return p ? esc(tituloAg(p)) + '<br><span class="hint">' + (vencidoAg(p) ? 'pasó la fecha sin registrar' : esc(fcorta(isoLocal(p.inicio).f)) + ' · ' + esc(fHora(p.inicio))) + '</span>' : r.nx ? esc(TT[r.nx].t) + '<br><span class="hint">sin agendar</span>' : 'Completo'; })()}</td>
     <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
     <td class="n">${r.nRefl}</td>
     <td>${r.pi ? '✓' : '–'}</td>
@@ -828,13 +948,16 @@ function pintarCrit(k) {
   $('#cd' + k).textContent = p === null ? 'Elegí un puntaje para ver su descriptor.' : (bd ? bd[2] : 'No alcanza ningún nivel de los descriptores.');
   for (const li of $('#cb' + k).children) { const [lo, hi] = li.dataset.r.split('-').map(Number); li.classList.toggle('on', p !== null && p >= lo && p <= hi); }
 }
-function formEnc(e) {
+function formEnc(e, ag) {
   const a = alumnos.find(x => x.id === sel); if (!a) return;
-  e = e || { fecha: today(), tipo: ORDEN.find(k => !encDe(a.id).some(x => x.tipo === k)) || 'otra', duracion_min: 20 };
+  e = e || { fecha: ag ? isoLocal(ag.inicio).f : today(), tipo: ag ? (ag.tipo || 'otra') : ORDEN.find(k => !encDe(a.id).some(x => x.tipo === k)) || 'otra', duracion_min: ag ? ag.duracion_min : 20 };
+  const turnos = agenda.filter(x => x.alumno_id === a.id && (x.estado === 'programado' || (e.id && x.encuentro_id === e.id)));
+  const turnoSel = ag ? ag.id : e.id ? (turnos.find(x => x.encuentro_id === e.id) || {}).id : (turnos.find(x => x.tipo === e.tipo) || {}).id;
+  const selTurno = turnos.length ? `<label for="eag">Turno de la agenda</label><select id="eag" name="agenda" ${ag ? 'data-fijo="1"' : ''}><option value="">No corresponde a un turno agendado</option>${turnos.map(x => `<option value="${esc(x.id)}" data-tipo="${esc(x.tipo || 'otra')}" ${x.id === turnoSel ? 'selected' : ''}>${esc(tituloAg(x))} · ${esc(fDiaLargo(x.inicio))}</option>`).join('')}</select><p class="hint">Al guardar, el turno queda como realizado en la agenda del alumno.</p>` : '';
   const hh = histCrit(a.id), prev = hh.length ? JSON.parse(JSON.stringify(hh.at(-1).crit)) : null;
   openPanel(`<h2>${e.id ? 'Editar encuentro' : 'Registrar encuentro'}</h2><p class="hint">${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</p>
   <div class="row2"><div><label for="ef">Fecha</label><input id="ef" type="date" name="fecha" required value="${esc(e.fecha)}"></div><div><label for="ed">Duración (min)</label><input id="ed" type="number" min="0" max="600" step="5" name="duracion" value="${esc(e.duracion_min)}"></div></div>
-  <label for="et">Tipo de encuentro</label><select id="et" name="tipo">${TIPOS.map(t => `<option value="${esc(t.k)}" ${e.tipo === t.k ? 'selected' : ''}>${esc(t.t)} · ${esc(t.d)}${t.ob ? ' (obligatoria)' : ''}${t.et ? ' — ' + esc(t.et) : ''}</option>`).join('')}</select>
+  ${selTurno}<label for="et">Tipo de encuentro</label><select id="et" name="tipo">${TIPOS.map(t => `<option value="${esc(t.k)}" ${e.tipo === t.k ? 'selected' : ''}>${esc(t.t)} · ${esc(t.d)}${t.ob ? ' (obligatoria)' : ''}${t.et ? ' — ' + esc(t.et) : ''}</option>`).join('')}</select>
   <div id="guiaE">${guiaHTML(e.tipo, e.pedidos)}</div>
   <label for="em">Temas tratados</label><textarea id="em" name="temas">${esc(e.temas)}</textarea>
   <label for="es">Sugerencias y preguntas que le diste (las ve el alumno)</label><textarea id="es" name="sugerencias">${esc(e.sugerencias)}</textarea><p class="hint">Preguntas abiertas y orientaciones, sin corregir ni reescribir su texto.</p>
@@ -852,7 +975,10 @@ function formEnc(e) {
     for (const x of CRIT) { const p = fd.get('p_' + x.k), n = (fd.get('n_' + x.k) || '').trim(); if (p !== '' && p != null) filas.push({ encuentro_id: id, criterio: x.k, puntaje: Number(p), comentario: n || null }); }
     await q(sb.from('estimaciones').delete().eq('encuentro_id', id));
     if (filas.length) await q(sb.from('estimaciones').insert(filas));
-    closePanel(); toast('Encuentro guardado'); await recargar();
+    const turno = fd.get('agenda') || null, previo = agenda.find(x => x.encuentro_id === id);
+    if (previo && previo.id !== turno) await q(sb.from('agenda').update({ estado: 'programado', encuentro_id: null }).eq('id', previo.id));
+    if (turno) await q(sb.from('agenda').update({ estado: 'realizado', encuentro_id: id }).eq('id', turno));
+    closePanel(); toast('Encuentro guardado' + (turno ? ' y marcado como realizado en la agenda' : '')); await recargar();
   });
   for (const x of CRIT) pintarCrit(x.k);
 }
