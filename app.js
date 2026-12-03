@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=7';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=9';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -124,8 +124,8 @@ function estadoCorreoEnviado(em, tipo) {
     <h2>Revisá tu correo</h2>
     <p>Te mandamos un enlace a <b>${esc(em)}</b>.</p>
     <ol class="pasos">${conf
-      ? '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Confirm your mail</b>.</li><li>Se abre esta página e ingresás directamente.</li>'
-      : '<li>Abrí el correo de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá <b>Reset Password</b>.</li><li>Se abre esta página para que elijas tu contraseña nueva.</li>'}</ol>
+      ? '<li>Abrí el correo que te llegó de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá el enlace para confirmar tu correo.</li><li>Se abre esta página e ingresás directamente.</li>'
+      : '<li>Abrí el correo que te llegó de <b>Supabase Auth</b> (si no está, mirá en <b>correo no deseado</b>).</li><li>Tocá el enlace para cambiar tu contraseña.</li><li>Se abre esta página para que elijas tu contraseña nueva.</li>'}</ol>
     <p class="hint">Puede tardar unos minutos. El enlace sirve una sola vez.</p>
     <div class="eacts">${conf ? '<button type="button" class="btn" id="eReenviar">Reenviar correo</button>' : ''}<button type="button" class="btn" id="eCorregir">Me equivoqué de correo</button><button type="button" class="btn pri" id="eVolver">${conf ? 'Ya confirmé: ingresar' : 'Volver a Ingresar'}</button></div>`);
   if (conf) { const b = $('#eReenviar'); b.onclick = () => reenviar(em, b); if (esperaReenvio > Date.now()) cuentaAtras(b); }
@@ -358,14 +358,14 @@ function renderDocente() {
     main = tabsHTML([['seg', 'Seguimiento'], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
     if (tab === 'seg') {
       const sc = escala(a.id), min = es.reduce((s, e) => s + (Number(e.duracion_min) || 0), 0), nx = sc.next;
-      main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p><p class="tema">Supervisor: ${esc(nomDoc(a.supervisor))}</p></div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
+      main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p><p class="tema">Supervisor: ${esc(nomDoc(a.supervisor))}</p></div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
       <div class="pi"><b>Pregunta de investigación</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular.</span>'}</div>
       ${p.notas ? `<div class="blk"><b>Notas privadas</b><p>${esc(p.notas)}</p></div>` : ''}
       ${sc.html}
       <div class="hours"><span>Supervisión: <b style="color:var(--ink)">${hm(min)}</b> de 3 a 5 h recomendadas</span><span class="meter"><s></s><i style="width:${Math.min(100, min / 300 * 100)}%"></i></span></div>
       ${nx ? `<div class="guia"><b>Próximo: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatoria)' : ''} — ${esc(TT[nx].et)}</b><b>Pedile que traiga</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : ''}
       ${critHTML(a.id, false)}
-      <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn pri" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button><button class="btn del" type="button" data-act="delA">Borrar alumno</button></div></section>
+      <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button><button class="btn del" type="button" data-act="delA">Borrar alumno</button></div></section>
       <div class="log"><h3>Bitácora · ${es.length} encuentro${es.length === 1 ? '' : 's'}</h3>${es.map(e => encHTML(e, false)).join('') || '<div class="card empty"><p>Sin encuentros registrados.</p></div>'}</div>`;
     } else if (tab === 'refl') {
       const rs = reflex.filter(r => r.alumno_id === a.id);
@@ -374,7 +374,7 @@ function renderDocente() {
       main += `<section class="card"><h2 style="font-size:28px">Propuesta de pregunta de ${esc(a.codigo)}</h2>${pr ? `<p class="hint">Última actualización: ${esc(new Date(pr.actualizado).toLocaleString('es-AR'))}</p><pre style="white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 Geist,system-ui,sans-serif">${esc(resumenPI(pr.datos || {}))}</pre>` : '<p class="hint">El alumno todavía no completó el formulario “Del área a la pregunta”.</p>'}</section>`;
     }
   }
-  $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>Alumnos</h2><button class="btn sm" type="button" data-act="newA">+ Alumno</button></div>${filtroHTML}<div class="rail" id="rail">${rail}</div></aside><main>${main}</main></div>`;
+  $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>Alumnos</h2><button class="btn sm" type="button" data-act="newA">+ Alumno</button></div>${filtroHTML}<div class="rail" id="rail">${rail}</div></aside><section class="principal" aria-label="Seguimiento del alumno">${main}</section></div>`;
 }
 
 function renderAlumno() {
@@ -384,7 +384,7 @@ function renderAlumno() {
   let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
-    main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu supervisor: ${esc(nomDoc(a.supervisor))}</p>
+    main += `<section class="card"><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')}</p><p class="tema">Tu supervisor: ${esc(nomDoc(a.supervisor))}</p>
     <div class="pi"><b>Tu pregunta de investigación (registrada por tu docente)</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular. Trabajala en “Mi pregunta”.</span>'}</div>
     ${sc.html}
     ${nx ? `<div class="guia"><b>Tu próximo encuentro: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatorio)' : ''} — ${esc(TT[nx].et)}</b><b>Traé</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '<div class="guia"><b>Completaste los seis encuentros.</b></div>'}
@@ -460,13 +460,40 @@ window.addEventListener('beforeunload', e => { if (piSucio) { e.preventDefault()
 
 /* ---------- panel y diálogo ---------- */
 let onSave = null;
-function openPanel(html, fn) { $('#panel').innerHTML = html; onSave = fn; $('#ov').hidden = false; const f = $('#panel').querySelector('input,textarea,select'); if (f) f.focus(); }
-function closePanel() { $('#ov').hidden = true; $('#panel').innerHTML = ''; onSave = null; }
+// Diálogos accesibles: foco adentro al abrir, Tab no se escapa, Esc cierra y el foco vuelve al botón que lo abrió.
+let volverFocoPanel = null, volverFocoDlg = null;
+const enfocables = el => [...el.querySelectorAll('button,[href],input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null);
+function openPanel(html, fn) {
+  volverFocoPanel = document.activeElement;
+  $('#panel').innerHTML = html; onSave = fn; $('#ov').hidden = false;
+  const h = $('#panel').querySelector('h2'); if (h) h.id = 'panelTitulo';
+  const f = $('#panel').querySelector('input:not([readonly]),textarea,select') || enfocables($('#panel'))[0]; if (f) f.focus();
+}
+function closePanel() {
+  $('#ov').hidden = true; $('#panel').innerHTML = ''; onSave = null;
+  if (volverFocoPanel && volverFocoPanel.isConnected) volverFocoPanel.focus(); volverFocoPanel = null;
+}
+function cerrarDlg() {
+  $('#dlg').hidden = true; $('#dlgYes').textContent = 'Borrar';
+  if (volverFocoDlg && volverFocoDlg.isConnected) volverFocoDlg.focus(); volverFocoDlg = null;
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab') return;
+  const cont = !$('#dlg').hidden ? $('#dlg .box') : !$('#ov').hidden ? $('#panel') : null; if (!cont) return;
+  const f = enfocables(cont); if (!f.length) return;
+  const i = f.indexOf(document.activeElement);
+  if (e.shiftKey && (i <= 0)) { e.preventDefault(); f.at(-1).focus(); }
+  else if (!e.shiftKey && (i === f.length - 1 || i === -1)) { e.preventDefault(); f[0].focus(); }
+});
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov' || e.target.dataset.act === 'close') closePanel(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#dlg').hidden) $('#dlg').hidden = true; else if (!$('#ov').hidden) closePanel(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('#dlg').hidden) cerrarDlg(); else if (!$('#ov').hidden) closePanel(); } });
 $('#panel').addEventListener('submit', async e => { e.preventDefault(); if (!onSave) return; const b = $('#panel').querySelector('[type=submit]'); if (b) b.disabled = true; try { await onSave(new FormData($('#panel'))); } catch (err) { toast('No se pudo guardar: ' + msgDb(err)); if (b) b.disabled = false; } });
-function confirmar(t, fn) { $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgYes').onclick = async () => { $('#dlg').hidden = true; $('#dlgYes').textContent = 'Borrar'; try { await fn(); } catch (e) { toast('No se pudo: ' + msgDb(e)); } }; }
-$('#dlgNo').addEventListener('click', () => { $('#dlg').hidden = true; $('#dlgYes').textContent = 'Borrar'; });
+function confirmar(t, fn) {
+  volverFocoDlg = document.activeElement;
+  $('#dlgT').textContent = t; $('#dlg').hidden = false; $('#dlgNo').focus();
+  $('#dlgYes').onclick = async () => { const v = volverFocoDlg; volverFocoDlg = null; cerrarDlg(); try { await fn(); } catch (e) { toast('No se pudo: ' + msgDb(e)); } if (v && v.isConnected && $('#ov').hidden) v.focus(); };
+}
+$('#dlgNo').addEventListener('click', cerrarDlg);
 $('#panel').addEventListener('change', e => {
   if (e.target.id === 'et') { const g = $('#guiaE'); if (g) g.innerHTML = guiaHTML(e.target.value, null); }
   if (e.target.dataset && e.target.dataset.crit) pintarCrit(e.target.dataset.crit);
@@ -522,6 +549,15 @@ function cuentaHTML(em, propia) {
   const btn = propia ? '' : `<br><button class="btn sm" type="button" data-act="blanq" data-id="${esc(em)}" ${c ? '' : 'disabled title="Todavía no creó su cuenta"'}>Blanquear clave</button>`;
   return est + ult + btn;
 }
+function etiquetarTablas() {
+  for (const t of document.querySelectorAll('table.tabla')) {
+    const th = [...t.querySelectorAll('thead th')].map(x => x.textContent.trim());
+    for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => {
+      if (th[i]) td.dataset.label = th[i];
+      if (!td.querySelector(':scope > .v')) { const v = document.createElement('div'); v.className = 'v'; while (td.firstChild) v.appendChild(td.firstChild); td.appendChild(v); }
+    });
+  }
+}
 function renderPanel() {
   const lista = filtroPanel === 'todos' ? alumnos : alumnos.filter(a => a.supervisor === filtroPanel);
   const R = lista.map(a => [a, resumenAlumno(a)]);
@@ -530,7 +566,7 @@ function renderPanel() {
   $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
   const kpi = (n, t, s) => `<div class="kpi"><b>${n}</b><span>${t}</span>${s ? `<small>${s}</small>` : ''}</div>`;
   const filas = R.sort((x, y) => y[1].alertas.length - x[1].alertas.length || String(x[0].codigo).localeCompare(String(y[0].codigo))).map(([a, r]) => `<tr>
-    <td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button>${a.nombre ? '<br><span class="hint">' + esc(a.nombre) + '</span>' : ''}</td>
+    <td><button type="button" class="link" data-abrir="${esc(a.id)}"><b>${esc(a.codigo)}</b></button>${a.nombre && a.nombre !== a.codigo ? '<br><span class="hint">' + esc(a.nombre) + '</span>' : ''}</td>
     <td>${esc(nomDoc(a.supervisor))}</td>
     <td><span class="dot ${esc(r.sem)}"></span> ${esc(SEM[r.sem] || '–')}</td>
     <td class="n">${r.ref}/3</td>
@@ -552,9 +588,10 @@ function renderPanel() {
   ${R.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Alumno</th><th>Supervisor</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th><th>Cuenta</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
   <p class="hint">“Criterios” es la última estimación orientativa del supervisor, sobre 30. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
   <section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
-  <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Rol</th><th>Cuenta</th><th>Alumnos</th><th>Reflexiones obligatorias</th><th>Último encuentro</th><th></th></tr></thead><tbody>${docFilas}</tbody></table></div>
+  <div class="hscroll"><table class="crit tabla"><thead><tr><th>Docente</th><th>Rol</th><th>Cuenta</th><th>Alumnos</th><th>Reflexiones obligatorias</th><th>Último encuentro</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${docFilas}</tbody></table></div>
   <p class="hint">Para que un docente entre: agregalo acá y pedile que abra la página, toque “Crear cuenta” con ese mismo correo y confirme el correo que le llega. Para pasar un alumno a otro docente, abrilo y usá “Editar alumno”.</p>
   <p class="hint"><b>Cuenta:</b> “Sin cuenta” = todavía no tocó “Crear cuenta”. “Sin confirmar” = no abrió el correo de confirmación (blanquear la clave también confirma la cuenta). “Clave provisoria” = le blanqueaste la clave y todavía no eligió una nueva.</p></section></div>`;
+  etiquetarTablas();
 }
 function claveProvisoria() {
   const L = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(10); crypto.getRandomValues(r);
@@ -605,7 +642,7 @@ function critFields(c) {
   return CRIT.map(x => { const v = c[x.k] || {}; return `<div class="cbox"><h3>${x.k}. ${esc(x.n)} · ${x.max} puntos</h3><p class="hint">${esc(x.q)}</p>
   <label for="cp${x.k}">Puntaje</label><select id="cp${x.k}" name="p_${x.k}" data-crit="${x.k}"><option value="">Sin estimar</option>${Array.from({ length: x.max + 1 }, (_, i) => `<option value="${i}" ${String(v.p) === String(i) ? 'selected' : ''}>${i}</option>`).join('')}</select>
   <div class="desc" id="cd${x.k}"></div>
-  <details><summary class="hint" style="cursor:pointer;min-height:32px;padding-top:8px">Ver todos los niveles</summary><ul class="bands" id="cb${x.k}">${x.b.map(b => `<li data-r="${b[0]}-${b[1]}"><b style="display:inline">${b[0] === b[1] ? b[0] : b[0] + '-' + b[1]} pts:</b> ${esc(b[2])}</li>`).join('')}<li data-r="0-0"><b style="display:inline">0 pts:</b> No alcanza ningún nivel.</li></ul></details>
+  <details><summary class="hint sumario">Ver todos los niveles</summary><ul class="bands" id="cb${x.k}">${x.b.map(b => `<li data-r="${b[0]}-${b[1]}"><b style="display:inline">${b[0] === b[1] ? b[0] : b[0] + '-' + b[1]} pts:</b> ${esc(b[2])}</li>`).join('')}<li data-r="0-0"><b style="display:inline">0 pts:</b> No alcanza ningún nivel.</li></ul></details>
   <label for="cn${x.k}">Comentario (lo ve el alumno)</label><textarea id="cn${x.k}" name="n_${x.k}" style="min-height:60px">${esc(v.nota)}</textarea></div>`; }).join('');
 }
 function pintarCrit(k) {
@@ -618,7 +655,7 @@ function formEnc(e) {
   const a = alumnos.find(x => x.id === sel); if (!a) return;
   e = e || { fecha: today(), tipo: ORDEN.find(k => !encDe(a.id).some(x => x.tipo === k)) || 'otra', duracion_min: 20 };
   const hh = histCrit(a.id), prev = hh.length ? JSON.parse(JSON.stringify(hh.at(-1).crit)) : null;
-  openPanel(`<h2>${e.id ? 'Editar encuentro' : 'Registrar encuentro'}</h2><p class="hint">${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''}</p>
+  openPanel(`<h2>${e.id ? 'Editar encuentro' : 'Registrar encuentro'}</h2><p class="hint">${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</p>
   <div class="row2"><div><label for="ef">Fecha</label><input id="ef" type="date" name="fecha" required value="${esc(e.fecha)}"></div><div><label for="ed">Duración (min)</label><input id="ed" type="number" min="0" max="600" step="5" name="duracion" value="${esc(e.duracion_min)}"></div></div>
   <label for="et">Tipo de encuentro</label><select id="et" name="tipo">${TIPOS.map(t => `<option value="${esc(t.k)}" ${e.tipo === t.k ? 'selected' : ''}>${esc(t.t)} · ${esc(t.d)}${t.ob ? ' (obligatoria)' : ''}${t.et ? ' — ' + esc(t.et) : ''}</option>`).join('')}</select>
   <div id="guiaE">${guiaHTML(e.tipo, e.pedidos)}</div>
@@ -627,7 +664,7 @@ function formEnc(e) {
   <label for="ea">Material entregado por el alumno</label><textarea id="ea" name="material">${esc(e.material)}</textarea>
   <label for="el">Enlace al material (opcional; por ejemplo, Google Drive)</label><input id="el" type="url" name="enlace" value="${esc(e.enlace)}" placeholder="https://…">
   <div class="row2"><div><label for="ep">Próximos pasos</label><textarea id="ep" name="proximos">${esc(e.proximos)}</textarea></div><div><label for="eq">Fecha de la próxima entrega</label><input id="eq" type="date" name="proxima" value="${esc(e.proxima_fecha)}"></div></div>
-  <details class="cbox" style="padding:14px" ${e.crit || !e.id ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;min-height:32px">Estimación de criterios en este encuentro</summary><p class="hint">${e.id ? 'Estimación guardada en este encuentro.' : 'Viene completada con la estimación anterior: cambiá solo lo que se movió. Si dejás todo en “Sin estimar” y sin comentarios, este encuentro no suma una estimación.'}</p>${critFields(e.id ? e.crit : prev)}</details>
+  <details class="cbox" style="padding:14px" ${e.crit || !e.id ? 'open' : ''}><summary class="sumario" style="font-weight:600">Estimación de criterios en este encuentro</summary><p class="hint">${e.id ? 'Estimación guardada en este encuentro.' : 'Viene completada con la estimación anterior: cambiá solo lo que se movió. Si dejás todo en “Sin estimar” y sin comentarios, este encuentro no suma una estimación.'}</p>${critFields(e.id ? e.crit : prev)}</details>
   <label class="chk"><input type="checkbox" name="rpf" ${e.registrado_rpf ? 'checked' : ''}> Ya anoté mes, año del PD e iniciales en el formulario de reflexión y progreso</label><p class="hint">Solo hace falta en las tres reflexiones obligatorias.</p>${acts}`, async fd => {
     const tipo = fd.get('tipo');
     const d = { alumno_id: a.id, fecha: fd.get('fecha'), tipo, duracion_min: Number(fd.get('duracion')) || 0, temas: fd.get('temas').trim() || null, sugerencias: fd.get('sugerencias').trim() || null, material: fd.get('material').trim() || null, enlace: fd.get('enlace').trim() || null, proximos: fd.get('proximos').trim() || null, proxima_fecha: fd.get('proxima') || null, registrado_rpf: fd.get('rpf') === 'on', pedidos: Object.fromEntries((TT[tipo] || TT.otra).pedir.map(x => [x, fd.getAll('ped').includes(x)])) };
@@ -648,7 +685,7 @@ const SECC = [['avance', 'Tu avance en los encuentros', 1], ['material', 'Lo que
 function informe(a, o) {
   const es = encDe(a.id).slice().reverse(), hechos = new Set(es.map(e => e.tipo)), hoy = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
   const H = [], T = []; const h2 = t => { H.push('<h2>' + esc(t) + '</h2>'); T.push('', '== ' + t.toUpperCase() + ' =='); };
-  H.push(`<h1>Informe de seguimiento de tu Monografía</h1><p class="m">${esc(a.codigo)}${a.nombre ? ' · ' + esc(a.nombre) : ''} · ${esc(hoy)}</p>`); T.push('INFORME DE SEGUIMIENTO DE TU MONOGRAFÍA', a.codigo + (a.nombre ? ' · ' + a.nombre : '') + ' · ' + hoy);
+  H.push(`<h1>Informe de seguimiento de tu Monografía</h1><p class="m">${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''} · ${esc(hoy)}</p>`); T.push('INFORME DE SEGUIMIENTO DE TU MONOGRAFÍA', a.codigo + (a.nombre ? ' · ' + a.nombre : '') + ' · ' + hoy);
   H.push(`<p><b>Tema:</b> ${esc(a.tema || 'sin definir')}<br><b>Pregunta de investigación:</b> ${esc(a.pregunta || 'todavía sin formular')}</p>`); T.push('Tema: ' + (a.tema || 'sin definir'), 'Pregunta de investigación: ' + (a.pregunta || 'todavía sin formular'));
   if (o.msg) { h2('Mensaje de tu supervisor'); H.push('<p>' + esc(o.msg).replace(/\n/g, '<br>') + '</p>'); T.push(o.msg); }
   const sem = priv[a.id]?.semaforo; if (o.sem && sem) { h2('Semáforo de viabilidad'); H.push('<p>' + esc(SEM[sem]) + '</p>'); T.push(SEM[sem]); }

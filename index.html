@@ -6,13 +6,13 @@
 <title>Registro de supervisión · Monografía IB</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
 
-<div id="sLoad" class="screen center"><div class="gate"><h1>Monografía IB</h1><div class="dial"></div><p id="loadMsg" class="note">Conectando…</p></div></div>
+<main id="sLoad" class="screen center"><div class="gate"><h1>Monografía IB</h1><div class="dial"></div><p id="loadMsg" class="note" role="status">Conectando…</p></div></main>
 
-<div id="sLogin" class="screen center" hidden>
+<main id="sLogin" class="screen center" hidden>
   <div class="gate auth">
     <h1>Monografía IB</h1><div class="dial"></div>
     <div class="modos" role="tablist" aria-label="¿Qué querés hacer?">
@@ -39,9 +39,9 @@
     </form>
     <div id="authEstado" class="estado" hidden></div>
   </div>
-</div>
+</main>
 
-<div id="sNewPass" class="screen center" hidden>
+<main id="sNewPass" class="screen center" hidden>
   <form class="gate" id="fNewPass">
     <h1>Nueva contraseña</h1><div class="dial"></div>
     <p class="note" id="npIntro">Elegí tu contraseña nueva.</p>
@@ -50,7 +50,7 @@
     <p class="err" id="eNewPass"></p>
     <button class="btn pri" style="width:100%">Guardar</button>
   </form>
-</div>
+</main>
 
 <div id="sApp" class="screen" hidden>
   <header class="bar">
@@ -58,13 +58,13 @@
     <nav class="vistas" id="nav" hidden></nav>
     <div class="who"><span class="rol" id="roleChip"></span><button class="btn sm" id="bLogout" type="button">Salir</button></div>
   </header>
-  <div id="app"></div>
+  <main id="app"></main>
 </div>
 
-<div class="ov" id="ov" hidden><form class="panel" id="panel" autocomplete="off"></form></div>
-<div class="dlg" id="dlg" hidden><div class="box"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
-<div class="toast" id="toast" hidden></div>
+<div class="ov" id="ov" role="dialog" aria-modal="true" aria-labelledby="panelTitulo" hidden><form class="panel" id="panel" autocomplete="off"></form></div>
+<div class="dlg" id="dlg" hidden><div class="box" role="alertdialog" aria-modal="true" aria-labelledby="dlgT"><p id="dlgT"></p><div class="pact" style="position:static"><button class="btn" id="dlgNo" type="button">Cancelar</button><button class="btn acc" id="dlgYes" type="button">Borrar</button></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=9"></script>
 </body>
 </html>
