@@ -255,3 +255,40 @@ table.tabla td>.v{min-width:0}
 .lbl .link{min-height:44px;margin:-14px 0;font-size:14px}
 .alt{margin:22px 0 0;padding-top:18px;border-top:1px solid var(--line);text-align:center;font-size:15px;color:var(--mute)}
 .alt .link{font-size:15px;font-weight:600;padding:0 4px}
+
+/* ---- etapa 1: asignaturas, cupo y asignación ---- */
+.aviso{margin:8px 0 0;padding:8px 12px;border-radius:8px;font-size:14px;background:color-mix(in srgb,var(--warn) 12%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 40%,transparent)}
+.aviso[hidden]{display:none}
+.lbl1{font-size:14px;font-weight:500;margin:16px 0 6px}
+fieldset.bloque{border:1px solid var(--line);border-radius:12px;padding:6px 16px 14px;margin:18px 0 4px}
+fieldset.bloque>legend{font-weight:600;padding:0 6px}
+fieldset.grupoAsig{border:0;padding:0;margin:12px 0 0}
+fieldset.grupoAsig>legend{font-size:13px;font-weight:600;color:var(--mute);padding:0;margin-bottom:4px}
+fieldset.grupoAsig .chk{margin:2px 0}
+#rowA2[hidden]{display:none}
+.doclist{border:1px solid var(--field);border-radius:10px;overflow:hidden}
+.doclist .op{display:flex;align-items:center;gap:10px;margin:0;padding:10px 12px;min-height:48px;border-top:1px solid var(--line);font-weight:400;cursor:pointer}
+.doclist .op:first-child{border-top:0}
+.doclist .op span:nth-of-type(1){flex:1}
+.doclist .op:has(input:checked){background:var(--soft);box-shadow:inset 3px 0 0 var(--ink)}
+.doclist .op.dis{color:var(--mute);cursor:not-allowed}
+.doclist .op input{width:20px;height:20px}
+.b{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.b.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.b.no{color:var(--mute)}
+.cta.mal{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.barra{height:6px;border-radius:3px;background:var(--soft);border:1px solid var(--line);margin-top:6px;overflow:hidden;min-width:60px}
+.barra i{display:block;height:100%;background:var(--ink)}
+.perfil h3{margin:24px 0 4px}
+.cupo .fila{display:flex;gap:10px;align-items:stretch;max-width:320px}
+.cupo .fila input{max-width:120px}
+.perfil .grupo{font-size:13px;font-weight:600;color:var(--mute);margin:14px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+details.hist{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}
+details.hist ol{margin:6px 0 0;padding-left:18px}
+details.hist li{margin:8px 0;font-size:14px}
+fieldset.bloque .seg{display:grid;grid-template-columns:1fr 1fr;width:100%}
+fieldset.bloque .seg label{justify-content:center;text-align:center;min-height:48px;padding:6px 10px;line-height:1.25}
+.doclist .op{flex-wrap:wrap;row-gap:4px}
+.doclist .op .b{white-space:normal;margin-left:30px}
+@media(min-width:520px){.doclist .op .b{margin-left:0}}

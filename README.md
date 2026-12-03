@@ -85,6 +85,27 @@ erDiagram
 2. El docente abre la página, toca **Crear cuenta** con ese mismo correo, confirma el correo y ingresa: ve el rol **Docente** y solo a sus alumnos.
 3. Para quitar a un docente, primero reasigná sus alumnos (abrí cada alumno → **Editar alumno** → **Supervisor**). La página no deja quitar a un docente que todavía supervisa alumnos.
 
+## Asignaturas, cupo y asignación de alumnos (etapa 1)
+
+Después de `supabase/schema.sql`, ejecutá **`supabase/etapa1.sql`** en el SQL Editor (se puede ejecutar más de una vez).
+
+| Quién | Qué hace |
+| --- | --- |
+| **Coordinador/a** | Da de alta a los alumnos y les asigna docente. Carga las asignaturas del IB que puede supervisar cada docente. Crea y finaliza promociones. Ve la **carga de docentes** (cupo, asignados, lugares libres) y las **monografías por asignatura**. |
+| **Docente** | Indica en **Mi perfil** cuántas monografías puede seguir (de 1 a 10). Ve sus asignaturas. Edita el tema, la pregunta, el semáforo y las notas de sus alumnos, pero no su asignatura ni su docente. |
+
+Reglas que la base de datos no deja saltear:
+
+- Itinerario **centrado en una asignatura** o **interdisciplinario** (dos asignaturas distintas).
+- Sistemas Ambientales y Sociedades y Literatura y Representación Teatral solo en el itinerario centrado en una asignatura.
+- La monografía interdisciplinaria se escribe en español, francés o inglés.
+- El docente tiene que supervisar **al menos una** de las asignaturas del alumno y tener **lugar en su cupo**.
+- El docente no puede bajar su cupo por debajo de los alumnos que tiene, y a un docente no se le puede quitar una asignatura que usa uno de sus alumnos.
+- Los alumnos de una **promoción finalizada** dejan de ocupar lugar en el cupo.
+- Cada cambio de docente, asignatura o promoción queda en el **historial del alumno**, con el motivo.
+
+La lista oficial de asignaturas disponibles cambia en cada convocatoria (*Procedimientos de evaluación del Programa del Diploma*). La tabla `asignaturas_ib` tiene una columna `activa` para ajustarla.
+
 ## Blanquear claves y ver el estado de las cuentas
 
 En **Panel de coordinación**, las tablas de alumnos y de docentes tienen una columna **Cuenta**:
