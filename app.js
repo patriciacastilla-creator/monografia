@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=25';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=26';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1331,9 +1331,9 @@ function alumnosAdminHTML() {
     <td style="white-space:nowrap">${cuentaHTML(a.email, false)}</td>
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editA" data-id="${esc(a.id)}">Editar</button> <button class="btn sm del" type="button" data-act="delA" data-id="${esc(a.id)}">Borrar</button></td></tr>`).join('');
   return `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Alumnos</h3><div class="acts"><button class="btn acc" type="button" data-act="newA">+ Alumno</button><button class="btn" type="button" data-act="cargaVarios">Cargar varios</button></div></div>
-  <p class="hint">Marcá alumnos para asignarles un docente juntos. “Carga en el IB” lo actualiza el docente en la ficha del alumno.</p>
-  <div class="bloquebar"><button class="btn sm" type="button" data-act="selTodos">${L.length && L.every(a => selA.has(a.id)) ? 'Desmarcar todos' : 'Marcar todos'}</button><span class="hint" id="nSel" role="status">${selA.size ? selA.size + ' marcado' + (selA.size === 1 ? '' : 's') : 'Ninguno marcado'}</span><button class="btn sm pri" type="button" data-act="asigBloque" id="bAsigB" ${selA.size ? '' : 'disabled'}>Asignar docente a los marcados</button></div>
-  ${L.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th><span class="sr">Marcar</span></th><th>Alumno</th><th>Docente</th><th>Asignatura</th><th>Promoción</th><th>Carga en el IB</th><th>Cuenta</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">Todavía no hay alumnos. Usá “+ Alumno” o “Cargar varios”.</p>'}</section>`;
+  <p class="hint">Marcá alumnos para asignarles un docente juntos: el botón “Asignar docente a los marcados” queda siempre visible abajo. “Carga en el IB” lo actualiza el docente en la ficha del alumno.</p>
+  ${L.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th><span class="sr">Marcar</span></th><th>Alumno</th><th>Docente</th><th>Asignatura</th><th>Promoción</th><th>Carga en el IB</th><th>Cuenta</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">Todavía no hay alumnos. Usá “+ Alumno” o “Cargar varios”.</p>'}
+  <div class="bloquebar saveBar"><button class="btn sm" type="button" data-act="selTodos">${L.length && L.every(a => selA.has(a.id)) ? 'Desmarcar todos' : 'Marcar todos'}</button><span class="hint" id="nSel" role="status">${selA.size ? selA.size + ' marcado' + (selA.size === 1 ? '' : 's') : 'Ninguno marcado'}</span><button class="btn sm pri" type="button" data-act="asigBloque" id="bAsigB" ${selA.size ? '' : 'disabled'}>Asignar docente a los marcados</button></div></section>`;
 }
 document.addEventListener('change', e => {
   const c = e.target.closest && e.target.closest('.selA');
