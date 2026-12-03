@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=21';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -844,6 +844,7 @@ document.addEventListener('click', async ev => {
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'critP') formCriterios(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'editP') formEditPromo(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'delP') { const p = promos.find(x => x.codigo === b.dataset.id); if (p) { const n = alumnos.filter(x => x.promocion === p.codigo).length; if (n) toast(`${p.nombre} tiene ${n} alumno${n === 1 ? '' : 's'}: no se puede borrar. Pasalos a otra promoción o usá “Finalizar”.`); else { $('#dlgYes').textContent = 'Borrar'; confirmar(`¿Borrar la promoción ${p.nombre} y sus fechas límite? No tiene alumnos. No se puede deshacer.`, async () => { await q(sb.from('promociones').delete().eq('codigo', p.codigo)); toast('Promoción borrada'); await recargar(); }); } } }
     else if (act === 'cargaVarios') formCargaVarios();
     else if (act === 'asigBloque') formAsignarBloque();
     else if (act === 'selTodos') { const ids = [...document.querySelectorAll('.selA')].map(x => x.dataset.id); const todos = ids.every(i => selA.has(i)); ids.forEach(i => todos ? selA.delete(i) : selA.add(i)); render(); }
@@ -1166,7 +1167,7 @@ function renderPanel() {
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${n ? `<button class="btn sm" type="button" data-act="traspaso" data-id="${esc(d.email)}">Traspasar alumnos</button> ` : ''}${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   const sinDoc = alumnos.filter(a => !a.supervisor).length, libres = docentes.reduce((t, d) => t + (d.cupo == null ? 0 : Math.max(0, d.cupo - activosDe(d.email))), 0);
   const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length, pz = plazos.filter(x => x.promocion === p.codigo).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))), prox = pz.find(x => diasHasta(x.fecha + 'T12:00:00') >= 0);
-    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editP" data-id="${esc(p.codigo)}">Editar</button> <button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
+    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editP" data-id="${esc(p.codigo)}">Editar</button> <button class="btn sm del" type="button" data-act="delP" data-id="${esc(p.codigo)}">Borrar</button> <button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
   $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
   const TABS = [['docentes', 'Docentes'], ['alumnos', 'Alumnos'], ['promociones', 'Promociones'], ['reglas', 'Reglas']];
   if (!TABS.some(t => t[0] === adminTab)) adminTab = 'docentes';
