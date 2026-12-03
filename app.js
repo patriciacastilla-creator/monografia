@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=21';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=22';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +21,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), CRITP = {}, LETRASP = {}, U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -51,7 +51,11 @@ const alumnosVis = () => como && como.rol === 'docente' ? alumnos.filter(a => a.
 
 const banda = (c, p) => p === null || p === undefined ? null : c.b.find(x => p >= x[0] && p <= x[1]);
 const pv = (c, k) => { const v = c && c[k]; return v && v.p !== '' && v.p != null ? Number(v.p) : null; };
-const tot = c => CRIT.reduce((s, x) => s + (pv(c, x.k) || 0), 0);
+const tot = (c, C = CRIT) => C.reduce((s, x) => s + (pv(c, x.k) || 0), 0);
+// Criterios de la promoción del alumno (si la promoción no tiene propios, los de la base).
+const critDe = a => (a && a.promocion && CRITP[a.promocion] && CRITP[a.promocion].length) ? CRITP[a.promocion] : CRIT;
+const critId = id => critDe(alumnos.find(x => x.id === id));
+const totMax = C => C.reduce((t, x) => t + x.max, 0);
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const fHora = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const fDiaLargo = iso => { const d = new Date(iso); return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + (MES[d.getMonth()] || '') + ' · ' + fHora(iso); };
@@ -321,7 +325,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc, ci] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc, ci, crp, nip, lep] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -341,8 +345,15 @@ async function cargar() {
     q(sb.from('entregas').select('*')),
     q(sb.from('calificaciones_previstas').select('*').order('creado')),
     q(sb.from('marcos_evaluacion').select('*')),
-    q(sb.from('carga_ib').select('*'))]);
+    q(sb.from('carga_ib').select('*')),
+    q(sb.from('criterios_promo').select('*').order('orden')),
+    q(sb.from('niveles_promo').select('*').order('desde')),
+    q(sb.from('letras_promo').select('*'))]);
   entregas = et; previstas = cp; marcos = mc; cargas = ci;
+  CRITP = {}; LETRASP = {};
+  for (const c of crp) (CRITP[c.promocion] = CRITP[c.promocion] || []).push({ k: String(c.codigo).trim(), n: c.nombre, max: c.puntaje_max, q: c.pregunta || '', o: c.orden, b: nip.filter(n => n.promocion === c.promocion && String(n.criterio).trim() === String(c.codigo).trim()).sort((x, y) => x.desde - y.desde).map(n => [n.desde, n.hasta, n.descriptor]) });
+  for (const k in CRITP) CRITP[k].sort((x, y) => x.o - y.o || x.k.localeCompare(y.k));
+  for (const l of lep) (LETRASP[l.promocion] = LETRASP[l.promocion] || {})[l.letra] = l.descriptor;
   docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag; plazos = pz;
   const um = cf.find(x => x.clave === 'umbrales_estado'); if (um && um.valor) U = { ...U, ...um.valor };
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
@@ -384,24 +395,25 @@ function siguiente(x, v) {
   return 'Para subir al siguiente nivel (' + nb[0] + (nb[1] !== nb[0] ? '-' + nb[1] : '') + ' puntos): ' + nb[2];
 }
 function critHTML(id, paraAlumno) {
-  const h = histCrit(id);
+  const h = histCrit(id), CRIT = critId(id), TM = totMax(CRIT);
   if (!h.length) return `<div class="blk" style="margin-top:22px"><b>Criterios de evaluación</b><p class="hint">${paraAlumno ? 'Tu docente todavía no registró estimaciones.' : 'Todavía sin estimaciones. Al registrar un encuentro, completá la sección “Estimación de criterios”.'}</p></div>`;
   const last = h.at(-1).crit, prevOf = (i, k) => { for (let j = i - 1; j >= 0; j--) { const v = pv(h[j].crit, k); if (v !== null) return v; } return null; };
-  const fila = (r, i) => `<tr class="${i === h.length - 1 ? 'last' : ''}"><td style="white-space:nowrap">${esc(fcorta(r.fecha))}</td><td>${esc((TT[r.tipo] || TT.otra).t)}</td>${CRIT.map(x => { const v = pv(r.crit, x.k), p = prevOf(i, x.k), d = v !== null && p !== null ? v - p : 0; return `<td class="n">${v === null ? '–' : v}${d > 0 ? ` <span class="up">+${d}</span>` : d < 0 ? ` <span class="dn">${d}</span>` : ''}</td>`; }).join('')}<td class="n">${tot(r.crit)}/30</td></tr>`;
+  const fila = (r, i) => `<tr class="${i === h.length - 1 ? 'last' : ''}"><td style="white-space:nowrap">${esc(fcorta(r.fecha))}</td><td>${esc((TT[r.tipo] || TT.otra).t)}</td>${CRIT.map(x => { const v = pv(r.crit, x.k), p = prevOf(i, x.k), d = v !== null && p !== null ? v - p : 0; return `<td class="n">${v === null ? '–' : v}${d > 0 ? ` <span class="up">+${d}</span>` : d < 0 ? ` <span class="dn">${d}</span>` : ''}</td>`; }).join('')}<td class="n">${tot(r.crit, CRIT)}/${TM}</td></tr>`;
   return `<div class="blk" style="margin-top:22px"><b>Evolución de los criterios · ${h.length} estimación${h.length === 1 ? '' : 'es'}</b>
   <div class="hscroll"><table class="crit"><thead><tr><th>Fecha</th><th>Encuentro</th>${CRIT.map(x => `<th style="text-align:right">${x.k} /${x.max}</th>`).join('')}<th style="text-align:right">Total</th></tr></thead><tbody>${h.map(fila).join('')}</tbody></table></div>
   <b style="margin-top:14px">${paraAlumno ? 'Dónde estás y cómo mejorar' : 'Última estimación: puntos, banda y descriptor de cada criterio'}</b>
   <div class="hscroll"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${v !== null && siguiente(x, v) ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n" style="white-space:nowrap">${v === null ? '–' : v}/${x.max}${bd ? `<br><span class="hint">${bd[0] === bd[1] ? 'nivel ' + bd[0] : 'banda ' + bd[0] + '–' + bd[1]}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
-  <p class="hint">Estimación orientativa${paraAlumno ? ' de tu docente. No es tu nota: la monografía la evalúa un examinador del IB sobre 30 puntos.' : '. No se envía al IB: la evaluación es externa.'}</p></div>`;
+  <p class="hint">Estimación orientativa${paraAlumno ? ' de tu docente. No es tu nota: la monografía la evalúa un examinador del IB sobre ' + TM + ' puntos.' : '. No se envía al IB: la evaluación es externa.'}</p></div>`;
 }
 function encHTML(e, paraAlumno) {
+  const CRIT = critId(e.alumno_id);
   const t = TT[e.tipo] || TT.otra, f = fdate(e.fecha);
   const link = /^https:\/\//.test(e.enlace || '') ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Enlace entregado</a>` : (e.enlace ? `<span class="chip">${esc(e.enlace)}</span>` : '');
   const blk = (l, v) => v ? `<div class="blk"><b>${l}</b><p>${esc(v)}</p></div>` : '';
   const ped = e.pedidos && Object.keys(e.pedidos).length ? `<div class="blk"><b>${paraAlumno ? 'Lo que se te pidió' : 'Pedido al alumno'}</b><p>${Object.entries(e.pedidos).map(([k, v]) => (v ? '✓ ' : '✗ ') + esc(k)).join('<br>')}</p></div>` : '';
   return `<article class="ent ${t.ob ? 'ob' : ''}"><div class="date">${esc(f.d)}<small>${esc(f.m)}</small></div><div>
   <h4>${esc(t.t)} <span class="chip">${esc(t.d)}</span>${t.ob ? '<span class="chip">Obligatoria</span>' : ''}${t.et ? '<span class="chip">' + esc(t.et) + '</span>' : ''}</h4>
-  ${e.crit ? `<div class="blk"><b>Criterios estimados</b><p>${CRIT.map(x => x.k + ' ' + (pv(e.crit, x.k) ?? '–') + '/' + x.max).join(' · ')} · Total ${tot(e.crit)}/30</p></div>` : ''}
+  ${e.crit ? `<div class="blk"><b>Criterios estimados</b><p>${CRIT.map(x => x.k + ' ' + (pv(e.crit, x.k) ?? '–') + '/' + x.max).join(' · ')} · Total ${tot(e.crit, CRIT)}/${totMax(CRIT)}</p></div>` : ''}
   ${ped}${blk('Temas tratados', e.temas)}${blk(paraAlumno ? 'Sugerencias y preguntas para seguir pensando' : 'Sugerencias y preguntas dadas', e.sugerencias)}
   ${(e.material || link) ? `<div class="blk"><b>Material entregado</b>${e.material ? `<p>${esc(e.material)}</p>` : ''}<div class="files">${link}</div></div>` : ''}
   ${blk('Próximos pasos' + (e.proxima_fecha ? ' · para el ' + fcorta(e.proxima_fecha) : ''), e.proximos)}
@@ -578,6 +590,7 @@ function formAgenda(x) {
 // Toma el peor de tres aspectos: fechas de la agenda, encuentros obligatorios y criterios A a E.
 const NIVELES = [{ c: 'verde', t: 'Al día' }, { c: 'amarillo', t: 'Aceptable' }, { c: 'naranja', t: 'En riesgo' }, { c: 'rojo', t: 'Crítico' }];
 function estadoAlumno(a) {
+  const CRIT = critDe(a);
   const mot = [], sube = (k, t) => mot.push({ k, t });
   const ags = agDe(a.id), venc = ags.filter(vencidoAg), hoy = new Date();
   for (const x of venc) {
@@ -678,7 +691,9 @@ const LETRAS = {
   D: 'Falta investigación a fondo y la pregunta es difícil de responder; conocimiento a veces poco pertinente; análisis poco pertinente y conclusiones incoherentes; sin evaluación. Reflexión limitada.',
   E: 'Poca claridad sobre qué es una monografía; enfoque no sistemático; conocimiento limitado; análisis incoherente. Reflexión sin pruebas. Con E no se obtiene el diploma.'
 };
+const letrasDe = a => ({ ...LETRAS, ...((a && LETRASP[a.promocion]) || {}) });
 function previstaHTML(a, paraAlumno) {
+  const LETRAS = letrasDe(a);
   const hs = prevDe(a.id), u = hs.at(-1);
   if (paraAlumno && !u) return '';
   const cab = u ? `<div class="cprev"><span class="letra l${u.letra}" aria-hidden="true">${u.letra}</span><div><b>Calificación prevista: ${u.letra}</b><span class="hint">${esc(fcorta(String(u.creado).slice(0, 10)))}${u.autor ? ' · ' + esc(nomDoc(u.autor)) : ''}</span><p>${esc(LETRAS[u.letra])}</p>${u.comentario ? `<p><b>Comentario:</b> ${esc(u.comentario)}</p>` : ''}</div></div>` : '<p class="hint">Todavía no cargaste la calificación prevista.</p>';
@@ -687,6 +702,7 @@ function previstaHTML(a, paraAlumno) {
   ${cab}${hist}<p class="hint">${paraAlumno ? 'Es lo que tu docente estima hoy según los descriptores del IB. No es tu nota: la monografía la evalúa un examinador del IB.' : 'Se basa en los descriptores de calificaciones finales del IB, no en la suma de puntos: los límites entre letras cambian en cada convocatoria. El alumno la ve.'}</p></section>`;
 }
 function formPrevista(a) {
+  const LETRAS = letrasDe(a);
   const u = prevUlt(a.id);
   openPanel(`<h2>Calificación prevista</h2><p class="hint">${esc(a.codigo)}. Elegí la letra cuyo descriptor describe mejor el trabajo de hoy. El alumno la va a ver.</p>
   <fieldset class="bloque"><legend>Letra</legend>${Object.entries(LETRAS).map(([l, d]) => `<label class="opt-letra"><input type="radio" name="l" value="${l}" required ${u && u.letra === l ? 'checked' : ''}><span class="letra l${l}" aria-hidden="true">${l}</span><span><b>${l}</b> ${esc(d)}</span></label>`).join('')}</fieldset>
@@ -698,17 +714,101 @@ function formPrevista(a) {
 }
 
 /* ---------- criterios de la convocatoria ---------- */
-function formCriterios(p) {
+/* ---------- criterios por promoción ---------- */
+const conEstim = codigo => encuentros.some(e => e.crit && Object.keys(e.crit).length && (alumnos.find(a => a.id === e.alumno_id) || {}).promocion === codigo);
+const critPromo = codigo => (CRITP[codigo] && CRITP[codigo].length) ? CRITP[codigo] : null;
+function criteriosAdminHTML() {
+  const filas = promos.map(p => {
+    const C = critPromo(p.codigo), fijo = p.finalizada, bloq = !fijo && conEstim(p.codigo);
+    const est = fijo ? '<span class="cta no">Fijos: promoción finalizada</span>' : bloq ? '<span class="cta pend">Solo textos: ya hay estimaciones</span>' : '<span class="cta ok">Editables</span>';
+    return `<article class="critrep"><header><div><h4>${esc(p.nombre)}</h4><p class="hint">${C ? C.map(x => x.k + ' ' + x.max).join(' · ') + ' · Total ' + totMax(C) + ' puntos' : 'Sin criterios propios: usa los de la base (Guía 2027)'}</p></div>${est}</header>
+    <div class="acts"><button class="btn sm ${fijo ? '' : 'pri'}" type="button" data-act="critEdit" data-id="${esc(p.codigo)}">${fijo ? 'Ver' : 'Editar'}</button>${fijo || bloq ? '' : ` <button class="btn sm" type="button" data-act="critCopy" data-id="${esc(p.codigo)}">Copiar de otra promoción</button>`}</div></article>`;
+  }).join('');
+  return `<section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Criterios por promoción</h3>
+  <p class="hint">Cada promoción se evalúa con los criterios de la guía de su examen. Son los mismos para todas las asignaturas. Para un año nuevo, copiá los del anterior y modificalos.</p>
+  <ul class="hint reglas-crit"><li><b>Promoción finalizada:</b> sus criterios quedan fijos. Si la reabrís, se pueden volver a editar.</li><li><b>Con estimaciones cargadas:</b> se pueden corregir nombres, preguntas y descriptores, pero no los puntajes, las bandas ni la lista de criterios.</li></ul>
+  ${promos.length ? `<div class="repgrid">${filas}</div>` : '<p class="hint">Todavía no hay promociones.</p>'}</section>`;
+}
+function formCopiarCrit(p) {
   if (!p) return;
-  const opc = (marcos.length ? marcos : [{ codigo: 'G2027', nombre: 'Guía de la Monografía · primera evaluación 2027' }]);
-  openPanel(`<h2>Criterios · ${esc(p.nombre)}</h2><p class="hint">Los criterios A a E son los mismos para todas las asignaturas, centradas o interdisciplinarias. Lo que cambia por asignatura es la orientación específica de su guía. Se definen una vez, el año anterior al examen.</p>
-  <label for="crM">Marco de evaluación</label><select id="crM" name="m">${opc.map(m => `<option value="${esc(m.codigo)}" ${(p.marco || 'G2027') === m.codigo ? 'selected' : ''}>${esc(m.nombre)}</option>`).join('')}</select>
-  <div class="hscroll" style="margin-top:14px"><table class="crit"><thead><tr><th>Criterio</th><th>Bandas y descriptores</th></tr></thead><tbody>${CRIT.map(x => `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}<br><span class="hint">${x.max} puntos</span></td><td><ul class="bandas">${x.b.map(b => `<li><b>${b[0] === b[1] ? b[0] : b[0] + '–' + b[1]}</b> ${esc(b[2])}</li>`).join('')}</ul></td></tr>`).join('')}</tbody></table></div>
-  <p class="hint">Total: ${CRIT.reduce((t, x) => t + x.max, 0)} puntos. El criterio E solo evalúa la reflexión del formulario EE/RPF.</p>
-  <details class="hist"><summary>Descriptores de la calificación prevista (A–E)</summary><ul>${Object.entries(LETRAS).map(([l, d]) => `<li><b>${l}</b> ${esc(d)}</li>`).join('')}</ul></details>${acts}`, async fd => {
-    await q(sb.from('promociones').update({ marco: fd.get('m') }).eq('codigo', p.codigo));
-    closePanel(); toast('Criterios de ' + p.nombre + ': ' + nomMarco(fd.get('m'))); await recargar();
+  const otras = promos.filter(x => x.codigo !== p.codigo && critPromo(x.codigo));
+  openPanel(`<h2>Copiar criterios a ${esc(p.nombre)}</h2><p class="hint">Se copian los criterios, las bandas, los descriptores y los descriptores de la calificación prevista. Después los podés modificar. La promoción de origen no cambia.</p>
+  <label for="ccO">Copiar de</label><select id="ccO" name="o">${otras.map(x => `<option value="${esc(x.codigo)}">${esc(x.nombre)}</option>`).join('')}<option value="">Base: Guía 2027 (resumida)</option></select>
+  <p class="aviso">Reemplaza los criterios que tiene ahora ${esc(p.nombre)}.</p>${acts}`, async fd => {
+    const o = fd.get('o') || null;
+    await q(sb.rpc('copiar_criterios', { p_origen: o, p_destino: p.codigo }));
+    closePanel(); toast('Criterios copiados a ' + p.nombre + (o ? ' desde ' + nomPromo(o) : ' desde la base')); await recargar();
   });
+}
+let MC = null;
+function formCritPromo(p) {
+  if (!p) return;
+  const fijo = !!p.finalizada, bloq = !fijo && conEstim(p.codigo), L = { ...LETRAS, ...(LETRASP[p.codigo] || {}) };
+  MC = { p, fijo, bloq, crit: JSON.parse(JSON.stringify(critPromo(p.codigo) || CRIT)).map(x => ({ k: x.k, n: x.n, max: x.max, q: x.q || '', b: x.b.map(b => ({ d: b[0], h: b[1], t: b[2] })) })), L };
+  openPanel(`<h2>Criterios · ${esc(p.nombre)}</h2>
+  ${fijo ? '<p class="aviso">La promoción está finalizada: los criterios quedan fijos. Para cambiarlos, reabrila en Promociones.</p>' : bloq ? '<p class="aviso">Ya hay estimaciones cargadas en esta promoción: podés corregir nombres, preguntas y descriptores, pero no los puntajes, las bandas ni la lista de criterios.</p>' : '<p class="hint">Cada criterio tiene un código de una letra, su puntaje máximo y bandas que van de 1 al máximo, sin huecos (por ejemplo 1–2, 3–4, 5–6). El 0 es “no alcanza ningún nivel”.</p>'}
+  <div id="crEd"></div><p class="ferr" id="feCr" role="alert"></p>
+  ${fijo ? '<div class="pact"><button class="btn pri" type="button" data-act="close">Cerrar</button></div>' : acts}`, fijo ? null : async () => {
+    const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
+    leerMC(); const err = validarMC(); if (err) { $('#feCr').textContent = err; reactivar(); return; }
+    const crit = MC.crit.map(x => ({ codigo: x.k, nombre: x.n, puntaje_max: x.max, pregunta: x.q, bandas: x.b.map(b => ({ desde: b.d, hasta: b.h, descriptor: b.t })) }));
+    await q(sb.rpc('guardar_criterios', { p_promo: p.codigo, p_crit: crit, p_letras: MC.L }));
+    closePanel(); toast('Criterios de ' + p.nombre + ' guardados'); await recargar();
+  });
+  pintarMC();
+  $('#crEd').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-cr]'); if (!b) return; leerMC();
+    const [op, i, j] = [b.dataset.cr, Number(b.dataset.i), Number(b.dataset.j)];
+    if (op === 'addC') { const usadas = new Set(MC.crit.map(x => x.k)), k = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !usadas.has(l)); MC.crit.push({ k: k || '', n: '', max: 4, q: '', b: [{ d: 1, h: 2, t: '' }, { d: 3, h: 4, t: '' }] }); }
+    else if (op === 'delC') MC.crit.splice(i, 1);
+    else if (op === 'addB') { const c = MC.crit[i], u = c.b.at(-1); c.b.push({ d: u ? u.h + 1 : 1, h: u ? Math.min(c.max, u.h + 2) : c.max, t: '' }); }
+    else if (op === 'delB') MC.crit[i].b.splice(j, 1);
+    pintarMC();
+    const f = op === 'addC' ? $('#crN_' + (MC.crit.length - 1)) : op === 'addB' ? $(`#crT_${i}_${MC.crit[i].b.length - 1}`) : null; if (f) f.focus();
+  });
+}
+function pintarMC() {
+  const ro = MC.fijo, est = MC.fijo || MC.bloq, dis = v => v ? 'readonly' : '';
+  $('#crEd').innerHTML = MC.crit.map((x, i) => `<fieldset class="bloque crit-ed"><legend>Criterio ${esc(x.k || '?')}${x.n ? ' · ' + esc(x.n) : ''}</legend>
+    <div class="row3"><div><label for="crK_${i}">Código (una letra)</label><input id="crK_${i}" maxlength="1" value="${esc(x.k)}" ${dis(est)} style="max-width:90px;text-transform:uppercase"></div>
+    <div style="grid-column:span 2"><label for="crN_${i}">Nombre</label><input id="crN_${i}" value="${esc(x.n)}" ${dis(ro)}></div></div>
+    <label for="crM_${i}">Puntaje máximo</label><input id="crM_${i}" type="number" min="1" max="50" value="${x.max}" ${dis(est)} style="max-width:120px">
+    <label for="crQ_${i}">Pregunta de orientación</label><textarea id="crQ_${i}" ${dis(ro)} style="min-height:60px">${esc(x.q)}</textarea>
+    <p class="lbl-b">Bandas</p>
+    ${x.b.map((b, j) => `<div class="banda-ed"><div class="row2"><div><label for="crD_${i}_${j}">Desde</label><input id="crD_${i}_${j}" type="number" min="1" max="50" value="${b.d}" ${dis(est)}></div><div><label for="crH_${i}_${j}">Hasta</label><input id="crH_${i}_${j}" type="number" min="1" max="50" value="${b.h}" ${dis(est)}></div></div>
+      <label for="crT_${i}_${j}">Descriptor de ${b.d === b.h ? b.d : b.d + '–' + b.h} puntos</label><textarea id="crT_${i}_${j}" ${dis(ro)} style="min-height:60px">${esc(b.t)}</textarea>
+      ${est ? '' : `<button class="btn sm del" type="button" data-cr="delB" data-i="${i}" data-j="${j}">Quitar esta banda</button>`}</div>`).join('')}
+    ${est ? '' : `<div class="acts"><button class="btn sm" type="button" data-cr="addB" data-i="${i}">+ Banda</button><button class="btn sm del" type="button" data-cr="delC" data-i="${i}">Quitar criterio ${esc(x.k)}</button></div>`}</fieldset>`).join('')
+  + (est ? '' : `<button class="btn" type="button" data-cr="addC">+ Criterio</button>`)
+  + `<fieldset class="bloque"><legend>Descriptores de la calificación prevista (A–E)</legend>${['A', 'B', 'C', 'D', 'E'].map(l => `<label for="crL_${l}">Calificación ${l}</label><textarea id="crL_${l}" ${dis(ro)} style="min-height:60px">${esc(MC.L[l] || '')}</textarea>`).join('')}</fieldset>
+  <p class="hint">Total: ${totMax(MC.crit.map(x => ({ max: Number(x.max) || 0 })))} puntos.</p>`;
+}
+function leerMC() {
+  if (!MC || MC.fijo) return; const v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  MC.crit.forEach((x, i) => { x.k = v('crK_' + i).trim().toUpperCase(); x.n = v('crN_' + i).trim(); x.max = Number(v('crM_' + i)); x.q = v('crQ_' + i).trim();
+    x.b.forEach((b, j) => { b.d = Number(v(`crD_${i}_${j}`)); b.h = Number(v(`crH_${i}_${j}`)); b.t = v(`crT_${i}_${j}`).trim(); }); });
+  for (const l of ['A', 'B', 'C', 'D', 'E']) MC.L[l] = v('crL_' + l).trim();
+}
+function validarMC() {
+  if (!MC.crit.length) return 'Tiene que haber al menos un criterio.';
+  const vistos = new Set();
+  for (const x of MC.crit) {
+    if (!/^[A-Z]$/.test(x.k)) return 'Cada criterio necesita un código de una letra (A a Z).';
+    if (vistos.has(x.k)) return `El código ${x.k} está repetido.`; vistos.add(x.k);
+    if (!x.n) return `Falta el nombre del criterio ${x.k}.`;
+    if (!Number.isInteger(x.max) || x.max < 1 || x.max > 50) return `El puntaje máximo de ${x.k} tiene que ser un entero entre 1 y 50.`;
+    if (!x.b.length) return `El criterio ${x.k} necesita al menos una banda.`;
+    let prev = 0;
+    for (const b of x.b) {
+      if (!Number.isInteger(b.d) || !Number.isInteger(b.h) || b.d > b.h) return `En ${x.k}, cada banda va de un número a otro igual o mayor.`;
+      if (b.d !== prev + 1) return `En ${x.k}, las bandas tienen que seguirse sin huecos ni superposiciones desde 1 (después de ${prev} viene ${prev + 1}).`;
+      if (!b.t) return `En ${x.k}, falta el descriptor de la banda ${b.d}–${b.h}.`;
+      prev = b.h;
+    }
+    if (prev !== x.max) return `En ${x.k}, la última banda tiene que terminar en ${x.max}, el puntaje máximo.`;
+  }
+  for (const l of ['A', 'B', 'C', 'D', 'E']) if (!MC.L[l]) return `Falta el descriptor de la calificación ${l}.`;
+  return '';
 }
 
 /* ---------- registro para el formulario EE/RPF ---------- */
@@ -842,7 +942,8 @@ document.addEventListener('click', async ev => {
     else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = 'Formulario EE/RPF · ' + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
     else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
-    else if (act === 'critP') formCriterios(promos.find(x => x.codigo === b.dataset.id));
+    else if (act === 'critP' || act === 'critEdit') { if (act === 'critP') { adminTab = 'criterios'; render(); } formCritPromo(promos.find(x => x.codigo === b.dataset.id)); }
+    else if (act === 'critCopy') formCopiarCrit(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'editP') formEditPromo(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'delP') { const p = promos.find(x => x.codigo === b.dataset.id); if (p) { const n = alumnos.filter(x => x.promocion === p.codigo).length; if (n) toast(`${p.nombre} tiene ${n} alumno${n === 1 ? '' : 's'}: no se puede borrar. Pasalos a otra promoción o usá “Finalizar”.`); else { $('#dlgYes').textContent = 'Borrar'; confirmar(`¿Borrar la promoción ${p.nombre} y sus fechas límite? No tiene alumnos. No se puede deshacer.`, async () => { await q(sb.from('promociones').delete().eq('codigo', p.codigo)); toast('Promoción borrada'); await recargar(); }); } } }
     else if (act === 'cargaVarios') formCargaVarios();
@@ -1112,11 +1213,16 @@ function pintarTraspaso(d, suyos) {
 }
 
 function formPromocion() {
+  const anio = x => Number((String(x.nombre).match(/\d{4}/) || [0])[0]), conCrit = promos.filter(x => critPromo(x.codigo)).sort((x, y) => anio(x) - anio(y)), ult = conCrit.at(-1);
   openPanel(`<h2>Nueva promoción</h2><p class="hint">La convocatoria de exámenes en la que entregan sus monografías.</p>
-  <label for="pn">Nombre</label><input id="pn" name="nombre" required placeholder="Mayo 2029" maxlength="40">${acts}`, async fd => {
+  <label for="pn">Nombre</label><input id="pn" name="nombre" required placeholder="Mayo 2029" maxlength="40">
+  <label for="pcc">Criterios: copiar de</label><select id="pcc" name="copia">${conCrit.map(x => `<option value="${esc(x.codigo)}" ${ult && x.codigo === ult.codigo ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}<option value="" ${ult ? '' : 'selected'}>Base: Guía 2027 (resumida)</option></select>
+  <p class="hint">Después los podés modificar en Administración › Criterios.</p>${acts}`, async fd => {
     const nombre = fd.get('nombre').trim(), codigo = nombre.normalize('NFD').replace(/[^A-Za-z0-9]/g, '') || 'P' + Date.now();
     if (promos.some(x => x.codigo === codigo || x.nombre.toLowerCase() === nombre.toLowerCase())) { toast('Esa promoción ya existe.'); const b = $('#panel [type=submit]'); if (b) b.disabled = false; return; }
-    await q(sb.from('promociones').insert({ codigo, nombre })); closePanel(); toast('Promoción agregada'); await recargar();
+    await q(sb.from('promociones').insert({ codigo, nombre }));
+    try { await q(sb.rpc('copiar_criterios', { p_origen: fd.get('copia') || null, p_destino: codigo })); } catch (e) { toast('Promoción agregada, pero no se pudieron copiar los criterios: ' + msgDb(e)); closePanel(); await recargar(); return; }
+    closePanel(); toast('Promoción agregada con sus criterios'); await recargar();
   });
 }
 
@@ -1134,7 +1240,7 @@ function resumenAlumno(a) {
   if (!a.supervisor) alertas.unshift('Sin docente');
   if (!a.asignatura1) alertas.push('Asignatura sin definir');
   if (a.asignatura1 && (a.cursa1 === false || (a.itinerario === 'interdisciplinario' && a.cursa2 === false))) alertas.push('No cursa la asignatura');
-  return { es, ult, dias, ref, sinRpf, nx, sem, total: hc.length ? tot(hc.at(-1).crit) : null, nRefl: reflex.filter(r => r.alumno_id === a.id).length, pi: !!props[a.id], alertas };
+  return { es, ult, dias, ref, sinRpf, nx, sem, total: hc.length ? tot(hc.at(-1).crit, critDe(a)) : null, max: totMax(critDe(a)), nRefl: reflex.filter(r => r.alumno_id === a.id).length, pi: !!props[a.id], alertas };
 }
 function cuentaHTML(em, propia) {
   if (cuentas === null) return '<span class="hint">–</span>';
@@ -1167,9 +1273,9 @@ function renderPanel() {
     <td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editD" data-id="${esc(d.email)}">Editar</button> ${n ? `<button class="btn sm" type="button" data-act="traspaso" data-id="${esc(d.email)}">Traspasar alumnos</button> ` : ''}${d.email === email ? '' : `<button class="btn sm del" type="button" data-act="delD" data-id="${esc(d.email)}" ${as.length ? 'disabled title="Primero reasigná sus alumnos"' : ''}>Quitar</button>`}</td></tr>`; }).join('');
   const sinDoc = alumnos.filter(a => !a.supervisor).length, libres = docentes.reduce((t, d) => t + (d.cupo == null ? 0 : Math.max(0, d.cupo - activosDe(d.email))), 0);
   const promoFilas = promos.map(p => { const n = alumnos.filter(a => a.promocion === p.codigo).length, pz = plazos.filter(x => x.promocion === p.codigo).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha))), prox = pz.find(x => diasHasta(x.fecha + 'T12:00:00') >= 0);
-    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${esc(nomMarco(p.marco))}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editP" data-id="${esc(p.codigo)}">Editar</button> <button class="btn sm del" type="button" data-act="delP" data-id="${esc(p.codigo)}">Borrar</button> <button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
+    return `<tr><td><b>${esc(p.nombre)}</b></td><td class="n">${n}</td><td>${pz.length ? pz.length + ' de ' + HITOS().length + (prox ? `<br><span class="hint">Próximo: ${esc(nomHito(prox.hito))}, ${esc(fcorta(prox.fecha))}</span>` : '') : '<span class="alerta">Sin fechas límite</span>'}</td><td>${(() => { const C = critPromo(p.codigo); return C ? C.length + ' criterios · ' + totMax(C) + ' puntos' : 'Los de la base'; })()}<br><button class="btn sm" type="button" data-act="critP" data-id="${esc(p.codigo)}">Ver criterios</button></td><td>${p.finalizada ? '<span class="cta no">Finalizada</span>' : '<span class="cta ok">En curso</span>'}</td><td style="white-space:nowrap"><button class="btn sm" type="button" data-act="editP" data-id="${esc(p.codigo)}">Editar</button> <button class="btn sm del" type="button" data-act="delP" data-id="${esc(p.codigo)}">Borrar</button> <button class="btn sm" type="button" data-act="plazosP" data-id="${esc(p.codigo)}">Fechas límite</button> <button class="btn sm" type="button" data-act="${p.finalizada ? 'reabP' : 'finP'}" data-id="${esc(p.codigo)}">${p.finalizada ? 'Reabrir' : 'Finalizar'}</button></td></tr>`; }).join('');
   $('#meta').textContent = `${docentes.length} docente${docentes.length === 1 ? '' : 's'} · ${alumnos.length} alumno${alumnos.length === 1 ? '' : 's'} · ${email}`;
-  const TABS = [['docentes', 'Docentes'], ['alumnos', 'Alumnos'], ['promociones', 'Promociones'], ['reglas', 'Reglas']];
+  const TABS = [['docentes', 'Docentes'], ['alumnos', 'Alumnos'], ['promociones', 'Promociones'], ['criterios', 'Criterios'], ['reglas', 'Reglas']];
   if (!TABS.some(t => t[0] === adminTab)) adminTab = 'docentes';
   let cuerpo = '';
   if (adminTab === 'docentes') cuerpo = `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Docentes</h3><button class="btn acc" type="button" data-act="newD">+ Docente</button></div>
@@ -1178,12 +1284,13 @@ function renderPanel() {
   <p class="hint">Para que un docente ingrese: agregalo acá con su nombre y apellido, sus asignaturas y su cupo, y pedile que abra la página y toque “Crear cuenta” con ese mismo correo.</p>
   <p class="hint"><b>Cuenta:</b> “Sin cuenta” = todavía no tocó “Crear cuenta”. “Sin confirmar” = no abrió el correo de confirmación (blanquear la clave también confirma la cuenta). “Clave provisoria” = le blanqueaste la clave y todavía no eligió una nueva.</p></section>`;
   else if (adminTab === 'alumnos') cuerpo = alumnosAdminHTML();
+  else if (adminTab === 'criterios') cuerpo = criteriosAdminHTML();
   else if (adminTab === 'promociones') cuerpo = `<section class="card" style="margin-top:16px"><div class="top"><h3 style="margin:0">Promociones</h3><button class="btn" type="button" data-act="newP">+ Promoción</button></div>
   <p class="hint">Al finalizar una promoción, sus alumnos dejan de ocupar lugar en el cupo de sus docentes. Los registros se conservan.</p>
   ${promos.length ? `<div class="hscroll"><table class="crit tabla"><thead><tr><th>Promoción</th><th>Alumnos</th><th>Fechas límite</th><th>Criterios</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead><tbody>${promoFilas}</tbody></table></div>` : ''}</section>`;
   else cuerpo = reglasHTML();
   $('#app').innerHTML = `<div class="solo wide">
-  <section class="card"><h2 style="font-size:28px">Administración</h2><p class="hint">Docentes, alumnos, promociones y reglas. Para ver cómo van los alumnos, andá a “Reportes”.</p>
+  <section class="card"><h2 style="font-size:28px">Administración</h2><p class="hint">Docentes, alumnos, promociones, criterios y reglas. Para ver cómo van los alumnos, andá a “Reportes”.</p>
   <div class="kpis">${kpi(docentes.length, 'docentes')}${kpi(alumnos.length, 'alumnos')}${kpi(sinDoc, 'alumnos sin docente')}${kpi(libres, 'lugares libres', 'suma del cupo de los docentes')}</div>
   ${pendientesHTML()}</section>
   <div class="tabs adm" id="admTabs" role="group" aria-label="Secciones de Administración">${TABS.map(([k, t]) => `<button type="button" data-atab="${k}" class="${adminTab === k ? 'on' : ''}" aria-pressed="${adminTab === k}">${t}</button>`).join('')}</div>
@@ -1328,7 +1435,7 @@ async function exportarPlanilla() {
       'Estado': e.t, 'Motivo del estado': e.motivos.join(' · '), 'Calificación prevista': p ? p.letra : '', 'Fecha de la prevista': p ? String(p.creado).slice(0, 10) : '',
       'Reflexiones realizadas': r.ref + '/3', 'Reflexiones anotadas en el EE/RPF': es.filter(x => TT[x.tipo]?.ob && x.registrado_rpf).length + '/3',
       'Borrador completo': ent(a, 'borrador'), 'Entrega final': ent(a, 'final'), 'Carga en el IB': ESTADOS_IB[cargaDe(a.id)],
-      'Último encuentro': es[0] ? es[0].fecha : '', 'Criterios (última estimación, /30)': r.total === null ? '' : r.total };
+      'Último encuentro': es[0] ? es[0].fecha : '', 'Criterios (última estimación)': r.total === null ? '' : r.total + '/' + r.max };
   });
   const nombre = 'monografias-' + today();
   try {
@@ -1373,7 +1480,7 @@ function renderReportes() {
     <td class="n">${r.ref}/3</td>
     <td>${r.ult ? esc(fcorta(r.ult.fecha)) + '<br><span class="hint">hace ' + r.dias + ' día' + (r.dias === 1 ? '' : 's') + '</span>' : '–'}</td>
     <td>${(() => { const p = agDe(a.id).find(x => x.estado === 'programado'); return p ? esc(tituloAg(p)) + '<br><span class="hint">' + (vencidoAg(p) ? 'pasó la fecha sin registrar' : esc(fcorta(isoLocal(p.inicio).f)) + ' · ' + esc(fHora(p.inicio))) + '</span>' : r.nx ? esc(TT[r.nx].t) + '<br><span class="hint">sin agendar</span>' : 'Completo'; })()}</td>
-    <td class="n">${r.total === null ? '–' : r.total + '/30'}</td>
+    <td class="n">${r.total === null ? '–' : r.total + '/' + r.max}</td>
     <td>${(() => { const u = prevUlt(a.id); return u ? `<span class="letra sm l${u.letra}">${u.letra}</span>` : '–'; })()}</td>
     <td>${chipIB(cargaDe(a.id))}</td>
     <td class="n">${r.nRefl}</td>
@@ -1411,7 +1518,7 @@ function renderReportes() {
   <h3 style="margin:18px 0 4px">Carga en el sistema del IB</h3><div class="dist" role="list">${Object.entries(ESTADOS_IB).map(([k, t]) => `<div role="listitem"><span><b>${lista.filter(a => cargaDe(a.id) === k).length}</b> <span class="hint">${t}</span></span></div>`).join('')}</div></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Alumnos por estado</h3><p class="hint">El estado toma lo peor entre las fechas límite, la agenda, los encuentros obligatorios y los criterios A a E (E cuenta recién después de la Reflexión 3). Tocá un color para filtrar.</p>${resumenEst}
   ${R.length ? `<div class="hscroll" style="margin-top:12px"><table class="crit tabla"><thead><tr><th>Estado</th><th>Alumno</th><th>Asignatura</th><th>Docente</th><th>Semáforo</th><th>Reflexiones</th><th>Último encuentro</th><th>Próximo</th><th>Criterios</th><th>Prevista</th><th>Carga IB</th><th>Entradas de reflexión</th><th>Propuesta</th><th>Alertas</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="hint">No hay alumnos con este filtro.</p>'}
-  <p class="hint">“Criterios” es la última estimación orientativa del docente, sobre 30. “Prevista” es la calificación prevista A–E que cargó el docente. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
+  <p class="hint">“Criterios” es la última estimación orientativa del docente, sobre el total de los criterios de su promoción. “Prevista” es la calificación prevista A–E que cargó el docente. “Reflexiones” son las tres sesiones obligatorias del formulario.</p></section>
   <section class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Docentes y sus alumnos</h3><p class="hint">Cada docente con los alumnos que tiene asignados, del más complicado al más tranquilo. El número es lugares ocupados de su cupo (sin contar promociones finalizadas).</p>
   ${sinDocente.length ? `<p class="aviso">${plural(sinDocente.length, 'alumno')} sin docente: ${esc(sinDocente.map(a => a.codigo).join(', '))}. Asignalos desde “Registro de alumnos”.</p>` : ''}
   <div class="repgrid">${docCards || '<p class="hint">Todavía no hay docentes cargados.</p>'}</div></section>
@@ -1476,7 +1583,7 @@ function guiaHTML(k, pedidos) {
   return `<div class="guia"><b>${esc(t.t)} · ${esc(t.d)}${t.et ? ' — ' + esc(t.et) : ''}</b><b>Qué pedirle (marcá lo que entregó)</b>${t.pedir.map(x => `<label class="chk" style="margin:4px 0"><input type="checkbox" name="ped" value="${esc(x)}" ${pedidos && pedidos[x] ? 'checked' : ''}> ${esc(x)}</label>`).join('')}
   <b>Qué preguntarle (tocá una para sumarla a tus sugerencias)</b>${t.preg.map(x => `<button type="button" class="qbtn" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
 }
-function critFields(c) {
+function critFields(c, CRIT = critId(sel)) {
   c = c || {};
   return CRIT.map(x => { const v = c[x.k] || {}; return `<div class="cbox"><h3>${x.k}. ${esc(x.n)} · ${x.max} puntos</h3><p class="hint">${esc(x.q)}</p>
   <label for="cp${x.k}">Puntaje</label><select id="cp${x.k}" name="p_${x.k}" data-crit="${x.k}"><option value="">Sin estimar</option>${Array.from({ length: x.max + 1 }, (_, i) => `<option value="${i}" ${String(v.p) === String(i) ? 'selected' : ''}>${i}</option>`).join('')}</select>
@@ -1484,7 +1591,7 @@ function critFields(c) {
   <details><summary class="hint sumario">Ver todos los niveles</summary><ul class="bands" id="cb${x.k}">${x.b.map(b => `<li data-r="${b[0]}-${b[1]}"><b style="display:inline">${b[0] === b[1] ? b[0] : b[0] + '-' + b[1]} pts:</b> ${esc(b[2])}</li>`).join('')}<li data-r="0-0"><b style="display:inline">0 pts:</b> No alcanza ningún nivel.</li></ul></details>
   <label for="cn${x.k}">Comentario (lo ve el alumno)</label><textarea id="cn${x.k}" name="n_${x.k}" style="min-height:60px">${esc(v.nota)}</textarea></div>`; }).join('');
 }
-function pintarCrit(k) {
+function pintarCrit(k, CRIT = critId(sel)) {
   const x = CRIT.find(c => c.k === k), s = $('#cp' + k); if (!x || !s) return;
   const p = s.value === '' ? null : Number(s.value), bd = banda(x, p);
   $('#cd' + k).textContent = p === null ? 'Elegí un puntaje para ver su descriptor.' : (bd ? bd[2] : 'No alcanza ningún nivel de los descriptores.');
@@ -1492,6 +1599,7 @@ function pintarCrit(k) {
 }
 function formEnc(e, ag) {
   const a = alumnos.find(x => x.id === sel); if (!a) return;
+  const CRIT = critDe(a);
   e = e || { fecha: ag ? isoLocal(ag.inicio).f : today(), tipo: ag ? (ag.tipo || 'otra') : ORDEN.find(k => !encDe(a.id).some(x => x.tipo === k)) || 'otra', duracion_min: ag ? ag.duracion_min : 20 };
   const turnos = agenda.filter(x => x.alumno_id === a.id && (x.estado === 'programado' || (e.id && x.encuentro_id === e.id)));
   const turnoSel = ag ? ag.id : e.id ? (turnos.find(x => x.encuentro_id === e.id) || {}).id : (turnos.find(x => x.tipo === e.tipo) || {}).id;
@@ -1528,6 +1636,7 @@ function formEnc(e, ag) {
 /* ---------- docente: informe para el alumno ---------- */
 const SECC = [['avance', 'Tu avance en los encuentros', 1], ['material', 'Lo que entregaste', 1], ['pendiente', 'Lo que falta entregar', 1], ['sug', 'Sugerencias y preguntas para seguir pensando', 1], ['crit', 'Cómo vas en los criterios de evaluación', 1], ['prox', 'Próximos pasos', 1], ['sem', 'Semáforo de viabilidad', 0]];
 function informe(a, o) {
+  const CRIT = critDe(a), TM = totMax(CRIT);
   const es = encDe(a.id).slice().reverse(), hechos = new Set(es.map(e => e.tipo)), hoy = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
   const H = [], T = []; const h2 = t => { H.push('<h2>' + esc(t) + '</h2>'); T.push('', '== ' + t.toUpperCase() + ' =='); };
   H.push(`<h1>Informe de seguimiento de tu Monografía</h1><p class="m">${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''} · ${esc(hoy)}</p>`); T.push('INFORME DE SEGUIMIENTO DE TU MONOGRAFÍA', a.codigo + (a.nombre ? ' · ' + a.nombre : '') + ' · ' + hoy);
@@ -1547,8 +1656,8 @@ function informe(a, o) {
   if (o.crit) { const hc = histCrit(a.id); h2('Cómo vas en los criterios de evaluación');
     if (!hc.length) { H.push('<p>Todavía no hay estimaciones.</p>'); T.push('Todavía no hay estimaciones.'); }
     else { const last = hc.at(-1).crit;
-      H.push('<p class="m">Es una estimación orientativa de tu docente para ayudarte a mejorar. No es tu nota: la monografía la evalúa un examinador del IB sobre 30 puntos.</p>'); T.push('Estimación orientativa de tu supervisor. No es tu nota: la monografía la evalúa un examinador del IB sobre 30 puntos.');
-      if (hc.length > 1) H.push('<table><thead><tr><th>Fecha</th>' + CRIT.map(x => '<th>' + x.k + '</th>').join('') + '<th>Total</th></tr></thead><tbody>' + hc.map(r => { T.push(r.fecha + ': ' + CRIT.map(x => x.k + ' ' + (pv(r.crit, x.k) ?? '-')).join(', ') + ' · Total ' + tot(r.crit) + '/30'); return '<tr><td>' + esc(fcorta(r.fecha)) + '</td>' + CRIT.map(x => '<td>' + (pv(r.crit, x.k) ?? '–') + '/' + x.max + '</td>').join('') + '<td>' + tot(r.crit) + '/30</td></tr>'; }).join('') + '</tbody></table>');
+      H.push('<p class="m">Es una estimación orientativa de tu docente para ayudarte a mejorar. No es tu nota: la monografía la evalúa un examinador del IB sobre ' + TM + ' puntos.</p>'); T.push('Estimación orientativa de tu supervisor. No es tu nota: la monografía la evalúa un examinador del IB sobre 30 puntos.');
+      if (hc.length > 1) H.push('<table><thead><tr><th>Fecha</th>' + CRIT.map(x => '<th>' + x.k + '</th>').join('') + '<th>Total</th></tr></thead><tbody>' + hc.map(r => { T.push(r.fecha + ': ' + CRIT.map(x => x.k + ' ' + (pv(r.crit, x.k) ?? '-')).join(', ') + ' · Total ' + tot(r.crit, CRIT) + '/' + TM); return '<tr><td>' + esc(fcorta(r.fecha)) + '</td>' + CRIT.map(x => '<td>' + (pv(r.crit, x.k) ?? '–') + '/' + x.max + '</td>').join('') + '<td>' + tot(r.crit, CRIT) + '/' + TM + '</td></tr>'; }).join('') + '</tbody></table>');
       H.push('<table><thead><tr><th>Criterio</th><th>Dónde estás</th><th>Para mejorar</th></tr></thead><tbody>' + CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = o.notas && last[x.k] && last[x.k].nota; T.push(`${x.k}. ${x.n} (${v ?? '-'}/${x.max}): ${v === null ? 'sin estimar' : (bd ? bd[2] : 'no alcanza ningún nivel')} → ${siguiente(x, v)}${n ? ' · Comentario: ' + n : ''}`); return '<tr><td><b>' + x.k + '. ' + esc(x.n) + '</b><br>' + (v ?? '–') + '/' + x.max + '</td><td>' + esc(v === null ? 'Sin estimar' : (bd ? bd[2] : 'No alcanza ningún nivel.')) + (n ? '<br><span class="m">Comentario: ' + esc(n) + '</span>' : '') + '</td><td>' + esc(siguiente(x, v)) + '</td></tr>'; }).join('') + '</tbody></table>'); } }
   if (o.prox) { const e = es.filter(x => x.proximos).pop(), nx = ORDEN.find(k => !hechos.has(k)); h2('Próximos pasos');
     if (e) { H.push('<p>' + esc(e.proximos).replace(/\n/g, '<br>') + (e.proxima_fecha ? '<br><b>Fecha de entrega: ' + esc(fcorta(e.proxima_fecha)) + '</b>' : '') + '</p>'); T.push(e.proximos + (e.proxima_fecha ? ' (fecha: ' + e.proxima_fecha + ')' : '')); }

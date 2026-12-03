@@ -240,3 +240,10 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 - **Carga en el IB**: estado por alumno (Sin empezar, En curso, Listo para enviar, Enviado); lo actualiza el docente en la ficha y se ve en Reportes.
 - **Descargar planilla** (Reportes): Excel con todos los alumnos.
 - **Borrar datos de prueba** desde Pendientes.
+
+## Etapa 6 (`supabase/etapa6.sql`)
+
+- **Criterios por promoción** (Administración › Criterios): cada promoción tiene su juego de criterios (código, nombre, puntaje máximo, pregunta de orientación, bandas con descriptores) y los descriptores de la calificación prevista A–E.
+- **Copiar de otra promoción** (o de la base Guía 2027) y después modificar. Al crear una promoción se elige de cuál copiar.
+- **Reglas**: promoción finalizada → criterios fijos (se reabre para cambiarlos). Con estimaciones cargadas → solo textos; puntajes, bandas y lista de criterios bloqueados. Las reglas también las controla la base de datos.
+- Cada alumno se evalúa con los criterios de su promoción (formulario del encuentro, evolución, colores, informe y totales).
