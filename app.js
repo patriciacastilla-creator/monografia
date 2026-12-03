@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=12';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=13';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -235,8 +235,8 @@ async function entrar(session) {
   if (!rol) { const em = email; await sb.auth.signOut(); estadoNoHabilitada(em); return; }
   try { await cargar(); } catch (e) { fail('No se pudieron cargar los datos: ' + (e.message || e)); return; }
   email = String(email || '').toLowerCase();
-  $('#roleChip').textContent = 'Rol: ' + { coordinador: 'Coordinación', docente: 'Docente', estudiante: 'Estudiante' }[rol];
-  $('#appTitle').textContent = esDoc() ? 'Seguimiento de Monografía' : 'Mi Monografía';
+  $('#roleChip').textContent = 'Rol: ' + { coordinador: 'Coordinador/a', docente: 'Docente', estudiante: 'Estudiante' }[rol];
+  $('#appTitle').textContent = { coordinador: 'Seguimiento de Monografía · Coordinador/a', docente: 'Seguimiento de Monografía · Docente', estudiante: 'Mi Monografía' }[rol];
   tab = esDoc() ? 'seg' : 'avance';
   vista = rol === 'coordinador' ? 'panel' : 'reg';
   show('sApp'); render();
