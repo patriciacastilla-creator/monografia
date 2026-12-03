@@ -174,10 +174,6 @@ aside select{width:100%}
 .rol{font-size:14px;color:var(--mute);white-space:nowrap}
 
 /* ingreso y alta */
-.modos{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--soft);border:1px solid var(--line);margin:0 0 14px}
-.modos[hidden]{display:none}
-.modos button{min-height:44px;border:0;border-radius:9px;background:transparent;font:inherit;font-weight:500;color:var(--mute);cursor:pointer}
-.modos button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12);font-weight:600}
 .auth label{display:block;margin-top:12px}
 .auth input[aria-invalid=true]{border-color:var(--bad);box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 18%,transparent)}
 .ferr{color:var(--bad);font-size:13px;margin:4px 0 0;min-height:0}.ferr:empty{display:none}
@@ -238,3 +234,24 @@ html{scroll-padding-top:96px}
 table.tabla td>.v{min-width:0}
 @media(max-width:700px){table.tabla td .btn{width:auto}}
 @media(max-width:700px){.alerta{white-space:normal}table.tabla .dot{display:inline-block;vertical-align:middle;margin-right:6px}}
+
+/* Pantalla de ingreso: patrón estándar (formulario, alternativa debajo) */
+.auth{padding:32px 28px}
+.marca{margin:0 0 28px}
+.marca h1{font-size:30px;letter-spacing:-.01em}
+.marca p{margin:6px 0 0;color:var(--mute);font-size:15px}
+/* la escala de los seis encuentros del IB, con el puntero naranja: la firma visual del registro */
+.escala{list-style:none;display:flex;justify-content:space-between;align-items:center;margin:20px 0 0;padding:0;position:relative}
+.escala::before{content:"";position:absolute;left:5px;right:5px;top:50%;height:2px;background:var(--line);transform:translateY(-50%)}
+.escala li{position:relative;width:12px;height:12px;border-radius:50%;background:var(--card);border:2px solid var(--field)}
+.escala li.aqui{width:16px;height:16px;border-color:var(--acc);background:var(--acc);box-shadow:0 0 0 5px color-mix(in srgb,var(--acc) 22%,transparent)}
+#authTitulo{font-size:22px;margin:0 0 4px}#authTitulo:focus{outline:none}
+.oculto{display:none!important}
+#authIntro{margin:6px 0 4px}
+#authMsg{margin:14px 0 0}
+.auth form label:first-child{margin-top:16px}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:14px 0 6px}
+.lbl label{margin:0}
+.lbl .link{min-height:44px;margin:-14px 0;font-size:14px}
+.alt{margin:22px 0 0;padding-top:18px;border-top:1px solid var(--line);text-align:center;font-size:15px;color:var(--mute)}
+.alt .link{font-size:15px;font-weight:600;padding:0 4px}

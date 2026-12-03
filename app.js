@@ -1,7 +1,7 @@
 // Registro de supervisión de Monografías IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=9';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=10';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -49,12 +49,13 @@ function msgAuth(e) {
   return 'No se pudo completar. ' + m;
 }
 const volver = () => location.origin + location.pathname;
-/* ---------- ingreso y alta: una sola pantalla con dos modos ---------- */
+/* ---------- ingreso, alta y recuperación de contraseña ---------- */
 let modo = 'entrar', esperaReenvio = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TXT = {
-  entrar: { intro: 'Ingresá con tu correo y tu contraseña.', btn: 'Ingresar', wait: 'Ingresando…' },
-  crear: { intro: 'Usá el mismo correo con el que te cargó tu docente o la coordinación. Si no te cargaron todavía, pediselo antes de crear la cuenta.', btn: 'Crear cuenta', wait: 'Creando cuenta…' }
+  entrar: { titulo: 'Ingresar', intro: '', btn: 'Ingresar', wait: 'Ingresando…', alt: '¿Primera vez? <button type="button" class="link" data-modo="crear">Crear cuenta</button>' },
+  crear: { titulo: 'Crear cuenta', intro: 'Usá el mismo correo con el que te cargó tu docente o la coordinación.', btn: 'Crear cuenta', wait: 'Creando cuenta…', alt: '¿Ya tenés cuenta? <button type="button" class="link" data-modo="entrar">Ingresar</button>' },
+  recuperar: { titulo: 'Recuperar contraseña', intro: 'Escribí tu correo y te mandamos un enlace para elegir una contraseña nueva.', btn: 'Enviar enlace', wait: 'Enviando enlace…', alt: '<button type="button" class="link" data-modo="entrar">Volver a ingresar</button>' }
 };
 function aviso(tipo, html, acciones) {
   const m = $('#authMsg');
@@ -67,18 +68,20 @@ function aviso(tipo, html, acciones) {
 }
 function errCampo(id, t) { $('#fe' + id).textContent = t || ''; const inp = $('#l' + id); if (inp) inp.setAttribute('aria-invalid', t ? 'true' : 'false'); }
 function limpiarCampos() { ['Email', 'Pass', 'Pass2'].forEach(k => errCampo(k)); }
-function setModo(m, mantenerAviso) {
-  modo = m;
-  $('#mEntrar').setAttribute('aria-selected', m === 'entrar'); $('#mCrear').setAttribute('aria-selected', m === 'crear');
-  $('#authIntro').textContent = TXT[m].intro; $('#bAuth').textContent = TXT[m].btn;
-  $('#rowPass2').hidden = m !== 'crear'; $('#hPass').hidden = m !== 'crear'; $('#rowForgot').hidden = m !== 'entrar';
+function setModo(m, mantenerAviso, enfocar) {
+  modo = m; const t = TXT[m];
+  $('#authTitulo').textContent = t.titulo; $('#authIntro').textContent = t.intro; $('#authIntro').hidden = !t.intro;
+  $('#bAuth').textContent = t.btn; $('#authAlt').innerHTML = t.alt;
+  $('#rowPass').hidden = m === 'recuperar'; $('#rowPass2').hidden = m !== 'crear'; $('#hPass').hidden = m !== 'crear'; $('#bForgot').hidden = m !== 'entrar';
   $('#lPass').autocomplete = m === 'crear' ? 'new-password' : 'current-password';
-  $('#fAuth').hidden = false; $('#authEstado').hidden = true; $('.modos').hidden = false;
+  $('#fAuth').hidden = false; $('#authEstado').hidden = true; $('#authAlt').hidden = false;
+  for (const x of ['#authTitulo', '#authIntro']) $(x).classList.remove('oculto');
   limpiarCampos(); if (!mantenerAviso) aviso();
+  if (enfocar) (($('#lEmail').value && m !== 'recuperar') ? $('#lPass') : $('#lEmail')).focus();
 }
 // Pantallas de estado que reemplazan al formulario (correo enviado, cuenta no habilitada).
 function estado(html) {
-  $('#fAuth').hidden = true; $('.modos').hidden = true; aviso();
+  $('#fAuth').hidden = true; $('#authAlt').hidden = true; $('#authTitulo').classList.add('oculto'); $('#authIntro').classList.add('oculto'); aviso();
   const e = $('#authEstado'); e.innerHTML = html; e.hidden = false;
   const h = e.querySelector('h2'); if (h) { h.tabIndex = -1; h.focus(); }
 }
@@ -129,7 +132,7 @@ function estadoCorreoEnviado(em, tipo) {
     <p class="hint">Puede tardar unos minutos. El enlace sirve una sola vez.</p>
     <div class="eacts">${conf ? '<button type="button" class="btn" id="eReenviar">Reenviar correo</button>' : ''}<button type="button" class="btn" id="eCorregir">Me equivoqué de correo</button><button type="button" class="btn pri" id="eVolver">${conf ? 'Ya confirmé: ingresar' : 'Volver a Ingresar'}</button></div>`);
   if (conf) { const b = $('#eReenviar'); b.onclick = () => reenviar(em, b); if (esperaReenvio > Date.now()) cuentaAtras(b); }
-  $('#eCorregir').onclick = () => { setModo(conf ? 'crear' : 'entrar'); $('#lEmail').value = em; $('#lEmail').focus(); $('#lEmail').select(); };
+  $('#eCorregir').onclick = () => { setModo(conf ? 'crear' : 'recuperar'); $('#lEmail').value = em; $('#lEmail').focus(); $('#lEmail').select(); };
   $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); };
 }
 function estadoNoHabilitada(em) {
@@ -144,9 +147,7 @@ function estadoNoHabilitada(em) {
   $('#eVolver').onclick = () => { setModo('entrar'); $('#lEmail').value = em; $('#lPass').focus(); };
 }
 
-$('#mEntrar').addEventListener('click', () => setModo('entrar'));
-$('#mCrear').addEventListener('click', () => setModo('crear'));
-$('.modos').addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = modo === 'entrar' ? 'crear' : 'entrar'; setModo(n); $(n === 'entrar' ? '#mEntrar' : '#mCrear').focus(); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (b) setModo(b.dataset.modo, false, true); });
 document.addEventListener('click', e => {
   const v = e.target.closest('.ver'); if (!v) return;
   const inp = document.getElementById(v.dataset.ver), mostrar = inp.type === 'password';
@@ -156,6 +157,7 @@ document.addEventListener('click', e => {
 
 $('#fAuth').addEventListener('submit', async e => {
   e.preventDefault(); aviso();
+  if (modo === 'recuperar') { await pedirRecuperacion(); return; }
   const v = validar(); if (!v) return;
   const { em, pw } = v, btn = $('#bAuth');
   if (modo === 'entrar') {
@@ -167,7 +169,7 @@ $('#fAuth').addEventListener('submit', async e => {
         else if (/Invalid login/i.test(m)) {
           const hab = await correoHabilitado(em);
           if (hab === false) aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito. Si es tu correo, pedile a tu docente que te cargue.`);
-          else aviso('err', '<b>Correo o contraseña incorrectos.</b> Revisá la contraseña (podés tocar “Mostrar”). Si es tu primera vez, tenés que crear la cuenta.', [{ t: 'Crear cuenta', fn: () => { setModo('crear'); $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => $('#bForgot').click() }]);
+          else aviso('err', '<b>Correo o contraseña incorrectos.</b> Revisá la contraseña (podés tocar “Mostrar”). Si es tu primera vez, tenés que crear la cuenta.', [{ t: 'Crear cuenta', fn: () => setModo('crear', false, true) }, { t: 'Olvidé mi contraseña', fn: () => setModo('recuperar', false, true) }]);
         } else aviso('err', esc(msgAuth(er)));
       }
     });
@@ -180,7 +182,7 @@ $('#fAuth').addEventListener('submit', async e => {
       const d = await q(sb.auth.signUp({ email: em, password: pw, options: { emailRedirectTo: volver() } }));
       if (d && d.session) { await entrar(d.session); return; }
       if (d && d.user && Array.isArray(d.user.identities) && d.user.identities.length === 0) {
-        aviso('info', `<b>${esc(em)} ya tiene una cuenta.</b> No hace falta crearla de nuevo: ingresá con tu contraseña. Si no la recordás, pedí una nueva.`, [{ t: 'Ir a Ingresar', fn: () => { setModo('entrar', false); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); } }, { t: 'Olvidé mi contraseña', fn: () => { setModo('entrar'); $('#lEmail').value = em; $('#bForgot').click(); } }]);
+        aviso('info', `<b>${esc(em)} ya tiene una cuenta.</b> No hace falta crearla de nuevo: ingresá con tu contraseña. Si no la recordás, pedí una nueva.`, [{ t: 'Ir a Ingresar', fn: () => { setModo('entrar', false); $('#lEmail').value = em; $('#lPass').value = ''; $('#lPass').focus(); } }, { t: 'Recuperar contraseña', fn: () => { setModo('recuperar'); $('#lEmail').value = em; pedirRecuperacion(); } }]);
         return;
       }
       esperaReenvio = Date.now() + 60000;
@@ -188,18 +190,19 @@ $('#fAuth').addEventListener('submit', async e => {
     } catch (er) { aviso('err', esc(msgAuth(er))); }
   });
 });
-$('#bForgot').addEventListener('click', async () => {
+$('#bForgot').addEventListener('click', () => setModo('recuperar', false, true));
+async function pedirRecuperacion() {
   aviso(); limpiarCampos();
   const em = $('#lEmail').value.trim().toLowerCase();
-  if (!em) { errCampo('Email', 'Escribí tu correo acá y tocá de nuevo “Olvidé mi contraseña”.'); $('#lEmail').focus(); return; }
-  if (!EMAIL_RE.test(em)) { errCampo('Email', 'Ese correo no parece válido.'); $('#lEmail').focus(); return; }
-  await conBoton($('#bForgot'), 'Enviando correo…', async () => {
+  if (!em) { errCampo('Email', 'Escribí tu correo.'); $('#lEmail').focus(); return; }
+  if (!EMAIL_RE.test(em)) { errCampo('Email', 'Ese correo no parece válido. Revisá que tenga @ y el dominio.'); $('#lEmail').focus(); return; }
+  await conBoton($('#bAuth'), TXT.recuperar.wait, async () => {
     const hab = await correoHabilitado(em);
-    if (hab === false) { aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito.`); return; }
+    if (hab === false) { aviso('err', `<b>${esc(em)} no está cargado en el registro.</b> Revisá que esté bien escrito.`); errCampo('Email', 'Este correo no está en el registro.'); return; }
     try { await q(sb.auth.resetPasswordForEmail(em, { redirectTo: volver() })); estadoCorreoEnviado(em, 'recovery'); }
     catch (er) { aviso('err', esc(msgAuth(er))); }
   });
-});
+}
 // Errores que llegan en el enlace del correo (por ejemplo, enlace vencido).
 function erroresDelEnlace() {
   const p = new URLSearchParams((location.hash || '').replace(/^#/, '') + '&' + (location.search || '').replace(/^\?/, ''));
