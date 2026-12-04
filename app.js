@@ -1,8 +1,8 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=31';
-import { LANG, traducir, instalarPrefs, agregarEN, tr, trLineas, trHTML } from './i18n.js?v=31';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=32';
+import { LANG, traducir, instalarPrefs, agregarEN, tr, trLineas, trHTML } from './i18n.js?v=32';
 
 const $ = s => document.querySelector(s);
 instalarPrefs();

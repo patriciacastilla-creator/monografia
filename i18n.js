@@ -1,7 +1,7 @@
 // Idioma (español / inglés) y tema (día / noche / automático).
 // La página está escrita en español. En inglés, cada texto que aparece en pantalla se reemplaza
 // por su traducción (diccionario EN y patrones PAT, en en.js). Lo que escribe cada persona no se traduce.
-import { EN, PAT } from './en.js?v=31';
+import { EN, PAT } from './en.js?v=32';
 
 const leer = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } };
