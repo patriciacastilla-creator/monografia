@@ -1,8 +1,8 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=32';
-import { LANG, traducir, instalarPrefs, agregarEN, tr, trLineas, trHTML } from './i18n.js?v=32';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=33';
+import { LANG, traducir, instalarPrefs, agregarEN, tr, trLineas, trHTML } from './i18n.js?v=33';
 
 const $ = s => document.querySelector(s);
 instalarPrefs();
@@ -456,8 +456,10 @@ function render() {
   if (typeof pararVoz === 'function') pararVoz();
   const nav = $('#nav');
   nav.hidden = !esDoc();
-  const vistas = rol === 'coordinador' ? [['reportes', 'Reportes'], ['panel', 'Administración'], ['reg', 'Registro de alumnos'], ['perfil', 'Mi perfil']] : [['reg', 'Mis alumnos'], ['perfil', 'Mi perfil']];
+  const vistas = rol === 'coordinador' ? [['reportes', 'Reportes'], ['panel', 'Administración'], ['reg', 'Registro de alumnos']] : [['reg', 'Mis alumnos']];
   if (esDoc()) nav.innerHTML = vistas.map(([k, t]) => `<button type="button" class="${vista === k ? 'on' : ''}" data-vista="${k}" aria-pressed="${vista === k}">${t}</button>`).join('');
+  // "Mi perfil" va arriba a la derecha, con la cuenta (idioma, tema, rol y Salir).
+  const bp = $('#bPerfil'); if (bp) { bp.hidden = !esDoc(); bp.classList.toggle('on', vista === 'perfil'); bp.setAttribute('aria-pressed', String(vista === 'perfil')); }
   if (rol === 'coordinador' && vista === 'panel') renderPanel();
   else if (rol === 'coordinador' && vista === 'reportes') renderReportes();
   else if (esDoc() && vista === 'perfil') renderPerfil();

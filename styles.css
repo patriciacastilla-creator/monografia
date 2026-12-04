@@ -471,3 +471,4 @@ header.bar .who{grid-area:util;justify-content:flex-end;flex-wrap:wrap}
 /* ---- ingreso: idioma y tema arriba a la derecha de la pantalla, fuera de la tarjeta ---- */
 #sLogin{position:relative;padding-top:76px}
 .auth .prefs{position:absolute;top:16px;right:max(4vw,16px);margin:0}
+.perfilb.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
