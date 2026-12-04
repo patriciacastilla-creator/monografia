@@ -247,3 +247,8 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 - **Copiar de otra promoción** (o de la base Guía 2027) y después modificar. Al crear una promoción se elige de cuál copiar.
 - **Reglas**: promoción finalizada → criterios fijos (se reabre para cambiarlos). Con correcciones (estimaciones) cargadas → criterios fijos, no se modifica nada. Las reglas también las controla la base de datos.
 - Cada alumno se evalúa con los criterios de su promoción (formulario del encuentro, evolución, colores, informe y totales).
+
+## Voz: dictar y escuchar
+
+- **Dictar** (solo docentes y coordinación): botón 🎤 debajo de cada cuadro de texto libre. Usa el reconocimiento de voz del navegador (Chrome, Edge, Safari; en Firefox no aparece). En Chrome y Edge la voz se procesa en los servidores del navegador. El idioma sigue el del alumno (es-AR, en-US o fr-FR). Lo dictado se agrega a lo que ya estaba escrito.
+- **Escuchar** (todos): botón 🔊 en cada cuadro de texto y en los textos de la página (guías de cada encuentro, avisos, recordatorios, descriptores de criterios y calificación prevista). Se lee en el mismo dispositivo, sin enviar nada.

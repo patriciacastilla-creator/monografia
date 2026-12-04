@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=26';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=28';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -402,7 +402,7 @@ function critHTML(id, paraAlumno) {
   return `<div class="blk" style="margin-top:22px"><b>Evolución de los criterios · ${h.length} estimación${h.length === 1 ? '' : 'es'}</b>
   <div class="hscroll"><table class="crit"><thead><tr><th>Fecha</th><th>Encuentro</th>${CRIT.map(x => `<th style="text-align:right">${x.k} /${x.max}</th>`).join('')}<th style="text-align:right">Total</th></tr></thead><tbody>${h.map(fila).join('')}</tbody></table></div>
   <b style="margin-top:14px">${paraAlumno ? 'Dónde estás y cómo mejorar' : 'Última estimación: puntos, banda y descriptor de cada criterio'}</b>
-  <div class="hscroll"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${v !== null && siguiente(x, v) ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n" style="white-space:nowrap">${v === null ? '–' : v}/${x.max}${bd ? `<br><span class="hint">${bd[0] === bd[1] ? 'nivel ' + bd[0] : 'banda ' + bd[0] + '–' + bd[1]}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+  <div class="hscroll leible" data-leer-titulo="los criterios"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${v !== null && siguiente(x, v) ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n" style="white-space:nowrap">${v === null ? '–' : v}/${x.max}${bd ? `<br><span class="hint">${bd[0] === bd[1] ? 'nivel ' + bd[0] : 'banda ' + bd[0] + '–' + bd[1]}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="hint">Estimación orientativa${paraAlumno ? ' de tu docente. No es tu nota: la monografía la evalúa un examinador del IB sobre ' + TM + ' puntos.' : '. No se envía al IB: la evaluación es externa.'}</p></div>`;
 }
 function encHTML(e, paraAlumno) {
@@ -427,6 +427,7 @@ function reflHTML(r, editable) {
 /* ---------- render ---------- */
 function render() {
   if ($('#sApp').hidden) return;
+  if (typeof pararVoz === 'function') pararVoz();
   const nav = $('#nav');
   nav.hidden = !esDoc();
   const vistas = rol === 'coordinador' ? [['reportes', 'Reportes'], ['panel', 'Administración'], ['reg', 'Registro de alumnos'], ['perfil', 'Mi perfil']] : [['reg', 'Mis alumnos'], ['perfil', 'Mi perfil']];
@@ -811,6 +812,102 @@ function validarMC() {
   return '';
 }
 
+/* ---------- voz: dictado (docentes y coordinación) y escuchar (todos) ----------
+   Dictado: Web Speech API del navegador (Chrome, Edge, Safari). En Chrome/Edge la voz se procesa en
+   los servidores del navegador; por eso solo lo usan docentes y coordinación.
+   Escuchar: speechSynthesis, en el mismo dispositivo. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const TTS = 'speechSynthesis' in window ? window.speechSynthesis : null;
+const CAMPOS_VOZ = 'textarea:not(#cvT), input#abM, input#agti, input#ft';
+const LEIBLES = '.guia, .aviso, .recordatorio, .cprev, .leible';
+let dictando = null, leyendo = null;
+const puedeDictar = () => !!SR && (rol === 'docente' || rol === 'coordinador');
+function idiomaVoz() {
+  const a = esDoc() ? alumnos.find(x => x.id === sel) : alumnoActual();
+  return ({ en: 'en-US', fr: 'fr-FR' })[a && a.idioma] || 'es-AR';
+}
+function pararVoz() {
+  if (dictando) { try { dictando.rec.stop(); } catch (e) {} }
+  if (TTS && TTS.speaking) TTS.cancel();
+  leyendo = null;
+}
+function hablar(texto, boton, lang) {
+  if (!TTS) { toast('Este navegador no puede leer en voz alta.'); return; }
+  if (leyendo === boton) { TTS.cancel(); return; }
+  TTS.cancel();
+  const t = String(texto || '').replace(/\s+/g, ' ').trim();
+  if (!t) { toast('No hay texto para escuchar.'); return; }
+  const u = new SpeechSynthesisUtterance(t), L = lang || 'es-AR';
+  u.lang = L; const v = TTS.getVoices().find(x => x.lang === L) || TTS.getVoices().find(x => x.lang && x.lang.startsWith(L.slice(0, 2))); if (v) u.voice = v;
+  u.rate = 0.95;
+  const que = boton.dataset.que ? '<span class="sr"> ' + esc(boton.dataset.que) + '</span>' : '';
+  const marcar = on => { boton.setAttribute('aria-pressed', on ? 'true' : 'false'); boton.innerHTML = (on ? '<span aria-hidden="true">⏹</span> Detener' : '<span aria-hidden="true">🔊</span> Escuchar') + que; };
+  u.onstart = () => { leyendo = boton; marcar(true); };
+  u.onend = u.onerror = () => { if (leyendo === boton) leyendo = null; if (boton.isConnected) marcar(false); };
+  TTS.speak(u);
+}
+function dictar(campo, boton, estado) {
+  if (dictando && dictando.campo === campo) { dictando.rec.stop(); return; }
+  if (dictando) dictando.rec.stop();
+  const rec = new SR(); rec.lang = idiomaVoz(); rec.continuous = true; rec.interimResults = true;
+  const base = campo.value;
+  let final = '';
+  const que = boton.dataset.que ? '<span class="sr"> ' + esc(boton.dataset.que) + '</span>' : '';
+  const marcar = on => { boton.setAttribute('aria-pressed', on ? 'true' : 'false'); boton.innerHTML = (on ? '<span aria-hidden="true">⏹</span> Terminar dictado' : '<span aria-hidden="true">🎤</span> Dictar') + que; campo.classList.toggle('dictando', on); };
+  const poner = extra => { const sep = base && !/\s$/.test(base) ? ' ' : ''; campo.value = base + sep + (final + extra).trim(); campo.dispatchEvent(new Event('input', { bubbles: true })); };
+  rec.onresult = ev => {
+    let prov = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) final += r[0].transcript.trim() + ' '; else prov += r[0].transcript; }
+    poner(prov); estado.textContent = prov ? 'Escuchando…' : '';
+  };
+  rec.onerror = ev => {
+    const m = ev.error === 'not-allowed' || ev.error === 'service-not-allowed' ? 'El navegador no tiene permiso para usar el micrófono. Permitilo en el candado de la barra de direcciones y volvé a intentar.'
+      : ev.error === 'no-speech' ? 'No se escuchó nada. Probá de nuevo, más cerca del micrófono.' : ev.error === 'network' ? 'El dictado necesita conexión a internet.' : ev.error === 'aborted' ? '' : 'No se pudo dictar (' + ev.error + ').';
+    if (m) toast(m);
+  };
+  rec.onend = () => { poner(''); marcar(false); estado.textContent = ''; if (dictando && dictando.rec === rec) dictando = null; };
+  try { rec.start(); dictando = { rec, campo }; marcar(true); estado.textContent = 'Escuchando… hablá y tocá “Terminar dictado” al final.'; campo.focus(); }
+  catch (e) { toast('No se pudo empezar a dictar.'); }
+}
+function mejorarCampos(root) {
+  root.querySelectorAll(CAMPOS_VOZ).forEach(c => {
+    if (c.dataset.voz || c.type === 'hidden') return; c.dataset.voz = '1';
+    const id = c.id || (c.id = 'campo' + Math.random().toString(36).slice(2, 8)), lab = (document.querySelector(`label[for="${id}"]`) || {}).textContent || 'este cuadro';
+    const bar = document.createElement('div'); bar.className = 'voz';
+    const dict = puedeDictar() && !c.readOnly && !c.disabled;
+    const q = esc(lab.replace(/\s+/g, ' ').trim());
+    bar.innerHTML = (dict ? `<button type="button" class="btn sm vozb" data-voz-act="dictar" data-que="en ${q}" aria-pressed="false"><span aria-hidden="true">🎤</span> Dictar<span class="sr"> en ${q}</span></button>` : '')
+      + (TTS ? `<button type="button" class="btn sm vozb" data-voz-act="leer" data-que="${q}" aria-pressed="false"><span aria-hidden="true">🔊</span> Escuchar<span class="sr"> ${q}</span></button>` : '')
+      + (dict ? '<span class="hint voz-estado" role="status" aria-live="polite"></span>' : '');
+    if (!bar.children.length) return;
+    c.insertAdjacentElement('afterend', bar);
+  });
+  if (TTS) root.querySelectorAll(LEIBLES).forEach(el => {
+    if (el.dataset.leerOk || el.closest('[data-leer-ok]') !== el && el.parentElement && el.parentElement.closest('[data-leer-ok]')) return;
+    el.dataset.leerOk = '1';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm vozb leerb'; b.dataset.vozAct = 'leerBloque'; b.setAttribute('aria-pressed', 'false');
+    b.dataset.que = el.dataset.leerTitulo || 'este texto'; b.innerHTML = '<span aria-hidden="true">🔊</span> Escuchar<span class="sr"> ' + esc(b.dataset.que) + '</span>';
+    el.insertAdjacentElement(el.classList.contains('hscroll') ? 'beforebegin' : 'afterbegin', b);
+    if (el.classList.contains('hscroll')) b.dataset.leerSig = '1';
+  });
+}
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-voz-act]'); if (!b) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const act = b.dataset.vozAct;
+  if (act === 'leerBloque') {
+    const el = b.dataset.leerSig ? b.nextElementSibling : b.parentElement;
+    // innerText sobre el elemento visible respeta los saltos de línea; se ocultan un instante los botones de voz.
+    const ocultos = [...el.querySelectorAll('button, .voz, select')]; ocultos.forEach(x => x.classList.add('voz-oculto'));
+    const t = el.innerText; ocultos.forEach(x => x.classList.remove('voz-oculto'));
+    hablar(t.replace(/\n+/g, '. ').replace(/\.\s*\./g, '.'), b, 'es-AR'); return;
+  }
+  const campo = b.parentElement.previousElementSibling; if (!campo) return;
+  if (act === 'leer') hablar(campo.value, b, idiomaVoz());
+  else if (act === 'dictar') dictar(campo, b, b.parentElement.querySelector('.voz-estado'));
+}, true);
+new MutationObserver(() => { if (mejorarCampos.pend) return; mejorarCampos.pend = requestAnimationFrame(() => { mejorarCampos.pend = 0; mejorarCampos(document); }); }).observe(document.body, { childList: true, subtree: true });
+
 /* ---------- registro para el formulario EE/RPF ---------- */
 const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const iniciales = n => String(n || '').split(/\s+/).filter(w => w && !/^(de|del|la|los|las|y)$/i.test(w)).map(w => w[0].toUpperCase()).join('').slice(0, 3);
@@ -1009,6 +1106,7 @@ function openPanel(html, fn) {
   const f = $('#panel').querySelector('input:not([readonly]),textarea,select') || enfocables($('#panel'))[0]; if (f) f.focus();
 }
 function closePanel() {
+  if (typeof pararVoz === 'function') pararVoz();
   $('#ov').hidden = true; $('#panel').innerHTML = ''; onSave = null;
   if (volverFocoPanel && volverFocoPanel.isConnected) volverFocoPanel.focus(); volverFocoPanel = null;
 }

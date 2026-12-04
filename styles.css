@@ -428,3 +428,13 @@ fieldset.step>legend+*{clear:both}
 .seg label{border-left:0;background:var(--card);justify-content:center;text-align:center;padding:6px 12px;line-height:1.25}
 fieldset.bloque .seg{display:grid;grid-template-columns:1fr 1fr}
 .bloquebar.saveBar{margin:12px 0 0;z-index:3;background:var(--card)}
+
+/* ---- voz: dictar y escuchar ---- */
+.voz{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0 0}
+.vozb{font-size:13px;padding:0 12px;gap:6px}
+.vozb[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.leerb{float:right;margin:0 0 6px 10px}
+.hscroll.leible{clear:both}
+textarea.dictando,input.dictando{outline:3px solid var(--acc);outline-offset:1px}
+@media print{.voz,.leerb{display:none}}
+.voz-oculto{display:none!important}
