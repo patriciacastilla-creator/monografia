@@ -1,7 +1,7 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=28';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=29';
 
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,7 +21,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), CRITP = {}, LETRASP = {}, U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), CRITP = {}, LETRASP = {}, cambiosEnc = [], encF = 'todos', encQ = '', encOrden = 'desc', encOpen = null, encCtx = null, U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -325,7 +325,7 @@ async function boot() {
 
 /* ---------- datos ---------- */
 async function cargar() {
-  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc, ci, crp, nip, lep] = await Promise.all([
+  const [ti, cr, ni, al, en, es, rf, pp, dc, ai, da, pr, hi, ag, pz, cf, et, cp, mc, ci, crp, nip, lep, cec] = await Promise.all([
     q(sb.from('tipos_encuentro').select('*').order('orden')),
     q(sb.from('criterios').select('*').order('codigo')),
     q(sb.from('niveles_criterio').select('*').order('desde')),
@@ -348,7 +348,9 @@ async function cargar() {
     q(sb.from('carga_ib').select('*')),
     q(sb.from('criterios_promo').select('*').order('orden')),
     q(sb.from('niveles_promo').select('*').order('desde')),
-    q(sb.from('letras_promo').select('*'))]);
+    q(sb.from('letras_promo').select('*')),
+    q(sb.from('encuentros_cambios').select('*').order('cuando'))]);
+  cambiosEnc = cec;
   entregas = et; previstas = cp; marcos = mc; cargas = ci;
   CRITP = {}; LETRASP = {};
   for (const c of crp) (CRITP[c.promocion] = CRITP[c.promocion] || []).push({ k: String(c.codigo).trim(), n: c.nombre, max: c.puntaje_max, q: c.pregunta || '', o: c.orden, b: nip.filter(n => n.promocion === c.promocion && String(n.criterio).trim() === String(c.codigo).trim()).sort((x, y) => x.desde - y.desde).map(n => [n.desde, n.hasta, n.descriptor]) });
@@ -405,18 +407,25 @@ function critHTML(id, paraAlumno) {
   <div class="hscroll leible" data-leer-titulo="los criterios"><table class="crit"><tbody>${CRIT.map(x => { const v = pv(last, x.k), bd = banda(x, v), n = last[x.k] && last[x.k].nota; return `<tr><td><b style="display:inline;color:var(--ink)">${x.k}.</b> ${esc(x.n)}</td><td>${v === null ? '<span style="color:var(--mute)">Sin estimar</span>' : esc(bd ? bd[2] : 'No alcanza ningún nivel.')}${n ? '<br><span style="color:var(--mute)">Comentario: ' + esc(n) + '</span>' : ''}${v !== null && siguiente(x, v) ? '<br><span style="color:var(--acct)">' + esc(siguiente(x, v)) + '</span>' : ''}</td><td class="n" style="white-space:nowrap">${v === null ? '–' : v}/${x.max}${bd ? `<br><span class="hint">${bd[0] === bd[1] ? 'nivel ' + bd[0] : 'banda ' + bd[0] + '–' + bd[1]}</span>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
   <p class="hint">Estimación orientativa${paraAlumno ? ' de tu docente. No es tu nota: la monografía la evalúa un examinador del IB sobre ' + TM + ' puntos.' : '. No se envía al IB: la evaluación es externa.'}</p></div>`;
 }
-function encHTML(e, paraAlumno) {
+function encHTML(e, paraAlumno, o = {}) {
   const CRIT = critId(e.alumno_id);
+  const cron = encDe(e.alumno_id).slice().sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.creado).localeCompare(String(y.creado)));
+  const ix = cron.findIndex(x => x.id === e.id), prev = ix > 0 ? cron[ix - 1] : null, prevC = cron.slice(0, Math.max(ix, 0)).reverse().find(x => x.crit);
+  const delta = k => { if (!prevC) return ''; const a = pv(e.crit, k), b = pv(prevC.crit, k); if (a == null || b == null) return ''; const d = a - b; return d > 0 ? ` <span class="up">↑${d}</span>` : d < 0 ? ` <span class="dn">↓${-d}</span>` : ' <span class="hint">=</span>'; };
+  const camb = paraAlumno ? [] : cambiosEnc.filter(c => c.encuentro_id === e.id);
   const t = TT[e.tipo] || TT.otra, f = fdate(e.fecha);
   const link = /^https:\/\//.test(e.enlace || '') ? `<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Enlace entregado</a>` : (e.enlace ? `<span class="chip">${esc(e.enlace)}</span>` : '');
   const blk = (l, v) => v ? `<div class="blk"><b>${l}</b><p>${esc(v)}</p></div>` : '';
   const ped = e.pedidos && Object.keys(e.pedidos).length ? `<div class="blk"><b>${paraAlumno ? 'Lo que se te pidió' : 'Pedido al alumno'}</b><p>${Object.entries(e.pedidos).map(([k, v]) => (v ? '✓ ' : '✗ ') + esc(k)).join('<br>')}</p></div>` : '';
-  return `<article class="ent ${t.ob ? 'ob' : ''}"><div class="date">${esc(f.d)}<small>${esc(f.m)}</small></div><div>
-  <h4>${esc(t.t)} <span class="chip">${esc(t.d)}</span>${t.ob ? '<span class="chip">Obligatoria</span>' : ''}${t.et ? '<span class="chip">' + esc(t.et) + '</span>' : ''}</h4>
-  ${e.crit ? `<div class="blk"><b>Criterios estimados</b><p>${CRIT.map(x => x.k + ' ' + (pv(e.crit, x.k) ?? '–') + '/' + x.max).join(' · ')} · Total ${tot(e.crit, CRIT)}/${totMax(CRIT)}</p></div>` : ''}
+  const cab = o.compacto ? '' : `<div class="date">${esc(f.d)}<small>${esc(f.m)}</small></div>`;
+  return `<article class="ent ${t.ob ? 'ob' : ''} ${o.compacto ? 'compacto' : ''}">${cab}<div>
+  ${o.compacto ? '' : `<h4>${esc(t.t)} <span class="chip">${esc(t.d)}</span>${t.ob ? '<span class="chip">Obligatoria</span>' : ''}${t.et ? '<span class="chip">' + esc(t.et) + '</span>' : ''}</h4>`}
+  ${prev && prev.proximos ? `<div class="blk acordado"><b>Acordado en el encuentro anterior (${esc(fcorta(prev.fecha))})</b><p>${esc(prev.proximos)}</p></div>` : ''}
+  ${e.crit ? `<div class="blk"><b>Criterios estimados${prevC ? ' · comparado con el ' + esc(fcorta(prevC.fecha)) : ''}</b><p>${CRIT.map(x => x.k + ' ' + (pv(e.crit, x.k) ?? '–') + '/' + x.max + delta(x.k)).join(' · ')} · Total ${tot(e.crit, CRIT)}/${totMax(CRIT)}${prevC ? (d => d > 0 ? ` <span class="up">↑${d}</span>` : d < 0 ? ` <span class="dn">↓${-d}</span>` : '')(tot(e.crit, CRIT) - tot(prevC.crit, CRIT)) : ''}</p></div>` : ''}
   ${ped}${blk('Temas tratados', e.temas)}${blk(paraAlumno ? 'Sugerencias y preguntas para seguir pensando' : 'Sugerencias y preguntas dadas', e.sugerencias)}
   ${(e.material || link) ? `<div class="blk"><b>Material entregado</b>${e.material ? `<p>${esc(e.material)}</p>` : ''}<div class="files">${link}</div></div>` : ''}
   ${blk('Próximos pasos' + (e.proxima_fecha ? ' · para el ' + fcorta(e.proxima_fecha) : ''), e.proximos)}
+  ${camb.length ? `<div class="blk cambios"><b>Cambios después de registrarlo</b><ul>${camb.map(c => `<li>${esc(fcorta(String(c.cuando).slice(0, 10)))} ${esc(String(c.cuando).slice(11, 16))} · ${esc(c.quien ? nomDoc(c.quien) : 'Sin dato')}: ${esc((c.campos || []).join(', '))}</li>`).join('')}</ul></div>` : ''}
   ${paraAlumno ? '' : `<div class="foot"><span>${e.duracion_min ? esc(hm(e.duracion_min)) : 'Sin duración'}${t.ob ? ` · <span class="rpf ${e.registrado_rpf ? 'ok' : 'no'}">${e.registrado_rpf ? 'Registrada en el formulario' : 'Falta registrar en el formulario'}</span>` : ''}${e.autor && alumnos.find(x => x.id === e.alumno_id)?.supervisor !== e.autor ? ' · Registró: ' + esc(nomDoc(e.autor)) : ''}</span>
   <span><button class="btn sm" type="button" data-act="editE" data-id="${esc(e.id)}">Editar</button> <button class="btn sm del" type="button" data-act="delE" data-id="${esc(e.id)}">Borrar</button></span></div>`}</div></article>`;
 }
@@ -455,8 +464,9 @@ function renderDocente() {
   else if (!a) main = `<div class="card empty"><h2>Empezá por un alumno</h2><p>Registrá a cada estudiante con el correo con el que va a iniciar sesión y asignale un docente. Cuando cree su cuenta con ese correo, va a ver su avance, escribir sus reflexiones y completar su pregunta.</p><button class="btn acc" type="button" data-act="newA">+ Agregar primer alumno</button></div>`;
   else {
     const p = priv[a.id] || {}, es = encDe(a.id), nRef = reflex.filter(r => r.alumno_id === a.id).length, pr = props[a.id];
-    main = avisosDocHTML() + tabsHTML([['seg', 'Seguimiento'], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
-    if (tab === 'seg') {
+    main = avisosDocHTML() + tabsHTML([['seg', 'Seguimiento'], ['enc', `Encuentros (${es.length})`], ['refl', `Reflexiones (${nRef})`], ['pi', 'Pregunta' + (pr ? ' ✓' : '')]]);
+    if (tab === 'enc') main += bitacoraHTML(a, false);
+    else if (tab === 'seg') {
       const sc = escala(a.id), min = es.reduce((s, e) => s + (Number(e.duracion_min) || 0), 0), nx = sc.next;
       main += `<section class="card"><div class="top"><div><h2>${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h2><p class="tema">${esc(a.tema || 'Tema sin definir')} · ${esc(a.email)}</p><p class="tema">Docente: ${a.supervisor ? esc(nomDoc(a.supervisor)) : '<span class="alerta">Sin docente</span>'}</p>${fichaAsigHTML(a)}${(() => { const e = estadoAlumno(a); return `<div class="estado-ficha">${badgeEstado(e, true)}${e.n ? `<ul>${[...e.motivos, ...e.otros].map(t => '<li>' + esc(t) + '</li>').join('')}</ul>` : '<p class="hint">Cumple las fechas y sus criterios están al 60 % o más.</p>'}</div>`; })()}</div><span class="chip"><span class="dot ${esc(p.semaforo)}"></span>${esc(SEM[p.semaforo] || 'Sin semáforo')}</span></div>
       <div class="pi"><b>Pregunta de investigación</b>${a.pregunta ? esc(a.pregunta) : '<span style="color:var(--mute)">Todavía sin formular.</span>'}</div>
@@ -467,7 +477,7 @@ function renderDocente() {
       ${critHTML(a.id, false)}
       <div class="acts"><button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button><button class="btn" type="button" data-act="inf">Informe para el alumno</button><button class="btn" type="button" data-act="editA">Editar alumno</button>${rol === 'coordinador' ? '<button class="btn del" type="button" data-act="delA">Borrar alumno</button>' : ''}</div>${historialHTML(a)}</section>
       ${agendaDocHTML(a)}${entregasHTML(a)}${previstaHTML(a, false)}${rpfHTML(a)}
-      <div class="log"><h3>Bitácora · ${es.length} encuentro${es.length === 1 ? '' : 's'}</h3>${es.map(e => encHTML(e, false)).join('') || '<div class="card empty"><p>Sin encuentros registrados.</p></div>'}</div>`;
+      ${ultimoEncHTML(a, false) || '<div class="card empty" style="margin-top:16px"><p>Sin encuentros registrados.</p></div>'}`;
     } else if (tab === 'refl') {
       const rs = reflex.filter(r => r.alumno_id === a.id);
       main += `<section class="card"><h2 style="font-size:28px">Espacio de reflexión de ${esc(a.codigo)}</h2><p class="hint">Lo escribe el alumno. Vos lo podés leer, no editar. Total: ${rs.reduce((s, r) => s + palabras(r.texto), 0)} palabras en ${rs.length} entradas.</p></section>${rs.map(r => reflHTML(r, false)).join('') || '<div class="card empty" style="margin-top:12px"><p>Todavía no escribió reflexiones.</p></div>'}`;
@@ -906,7 +916,75 @@ document.addEventListener('click', ev => {
   if (act === 'leer') hablar(campo.value, b, idiomaVoz());
   else if (act === 'dictar') dictar(campo, b, b.parentElement.querySelector('.voz-estado'));
 }, true);
-new MutationObserver(() => { if (mejorarCampos.pend) return; mejorarCampos.pend = requestAnimationFrame(() => { mejorarCampos.pend = 0; mejorarCampos(document); }); }).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(() => { if (mejorarCampos.pend) return; mejorarCampos.pend = (window.requestAnimationFrame || (f => setTimeout(f, 16)))(() => { mejorarCampos.pend = 0; mejorarCampos(document); }); }).observe(document.body, { childList: true, subtree: true });
+
+/* ---------- bitácora: todos los encuentros, plegables, con filtros ---------- */
+function encFiltrados(a) {
+  const qn = norm(encQ);
+  let L = encDe(a.id).filter(e => encF === 'todos' || (encF === 'ob' ? TT[e.tipo]?.ob : !TT[e.tipo]?.ob));
+  if (qn) L = L.filter(e => norm([e.temas, e.sugerencias, e.material, e.proximos, e.enlace, (TT[e.tipo] || TT.otra).t, Object.keys(e.pedidos || {}).join(' ')].join(' ')).includes(qn));
+  L.sort((x, y) => (String(x.fecha).localeCompare(String(y.fecha)) || String(x.creado).localeCompare(String(y.creado))) * (encOrden === 'asc' ? 1 : -1));
+  return L;
+}
+function encListHTML(a, paraAlumno) {
+  const todos = encDe(a.id), L = encFiltrados(a);
+  if (!todos.length) return `<div class="card empty"><p>${paraAlumno ? 'Todavía no hay encuentros registrados.' : 'Sin encuentros registrados.'}</p></div>`;
+  if (!L.length) return '<p class="hint">Ningún encuentro coincide con el filtro o la búsqueda.</p>';
+  if (!encOpen || encOpen.alumno !== a.id) { encOpen = new Set([todos[0].id]); encOpen.alumno = a.id; }
+  return L.map(e => {
+    const t = TT[e.tipo] || TT.otra, CR = critId(e.alumno_id), nc = paraAlumno ? 0 : cambiosEnc.filter(c => c.encuentro_id === e.id).length;
+    return `<details class="encd ${t.ob ? 'ob' : ''}" data-id="${esc(e.id)}" ${encOpen.has(e.id) ? 'open' : ''}><summary><span class="encd-f">${esc(fcorta(e.fecha))}</span><span class="encd-t"><b>${esc(t.t)}</b> <span class="hint">${esc(t.d)}</span></span><span class="encd-c">${t.ob ? '<span class="chip">Obligatoria</span>' : ''}${e.duracion_min ? `<span class="chip">${esc(hm(e.duracion_min))}</span>` : ''}${e.crit ? `<span class="chip">Criterios ${tot(e.crit, CR)}/${totMax(CR)}</span>` : ''}${!paraAlumno && t.ob ? `<span class="rpf ${e.registrado_rpf ? 'ok' : 'no'}">${e.registrado_rpf ? 'En el formulario' : 'Falta en el formulario'}</span>` : ''}${nc ? `<span class="chip">Editado ${nc === 1 ? '1 vez' : nc + ' veces'}</span>` : ''}</span></summary>
+    ${encHTML(e, paraAlumno, { compacto: true })}</details>`;
+  }).join('');
+}
+function bitacoraHTML(a, paraAlumno) {
+  encCtx = { id: a.id, paraAlumno };
+  const n = encDe(a.id).length, nob = encDe(a.id).filter(e => TT[e.tipo]?.ob).length;
+  const fb = (v, t) => `<button type="button" class="${encF === v ? 'on' : ''}" aria-pressed="${encF === v}" data-act="encF" data-v="${v}">${t}</button>`;
+  return `<section class="card bitacora"><div class="top"><h2 class="h3" style="margin:0">${paraAlumno ? 'Mis encuentros' : 'Bitácora de encuentros'} · ${n}</h2><div class="acts">${paraAlumno ? '' : '<button class="btn acc" type="button" data-act="newE">+ Registrar encuentro</button>'}<button class="btn" type="button" data-act="encPrint">Imprimir bitácora</button></div></div>
+  <p class="hint">${paraAlumno ? 'Todo lo que se trató en cada encuentro con tu docente.' : 'El registro completo de cada encuentro. Tocá un encuentro para ver u ocultar el detalle.'}</p>
+  <div class="encbar"><div class="estados" role="group" aria-label="Filtrar encuentros">${fb('todos', 'Todos <b>' + n + '</b>')}${fb('ob', 'Reflexiones obligatorias <b>' + nob + '</b>')}${fb('cons', 'Consultas <b>' + (n - nob) + '</b>')}</div>
+  <div class="encbusca"><label for="encQ" class="sr">Buscar en los encuentros</label><input id="encQ" type="search" placeholder="Buscar: F1, metodología, fuentes…" value="${esc(encQ)}"></div>
+  <div class="acts"><button class="btn sm" type="button" data-act="encOrd">${encOrden === 'desc' ? 'Orden: más reciente primero' : 'Orden: del primero al último'}</button><button class="btn sm" type="button" data-act="encAll">Desplegar todos</button><button class="btn sm" type="button" data-act="encNone">Plegar todos</button></div></div>
+  <p class="hint" id="encCuenta" role="status">${encFiltrados(a).length === n ? '' : 'Mostrando ' + encFiltrados(a).length + ' de ' + n}</p>
+  <div id="encList" class="enclist">${encListHTML(a, paraAlumno)}</div></section>`;
+}
+function ultimoEncHTML(a, paraAlumno) {
+  const es = encDe(a.id); if (!es.length) return '';
+  const e = es[0], t = TT[e.tipo] || TT.otra;
+  return `<div class="log"><h3>Último encuentro · ${esc(fcorta(e.fecha))} · ${esc(t.t)}</h3>${encHTML(e, paraAlumno)}<button class="btn" type="button" data-tab="enc" style="margin-top:12px">Ver ${es.length === 1 ? 'el encuentro' : 'los ' + es.length + ' encuentros'}</button></div>`;
+}
+function pintarEncList() {
+  const a = encCtx && alumnos.find(x => x.id === encCtx.id); if (!a) return;
+  const l = $('#encList'); if (l) l.innerHTML = encListHTML(a, encCtx.paraAlumno);
+  const c = $('#encCuenta'), n = encDe(a.id).length, m = encFiltrados(a).length; if (c) c.textContent = m === n ? '' : 'Mostrando ' + m + ' de ' + n;
+}
+document.addEventListener('toggle', ev => { const d = ev.target; if (!d.classList || !d.classList.contains('encd')) return; if (!encOpen) encOpen = new Set(); d.open ? encOpen.add(d.dataset.id) : encOpen.delete(d.dataset.id); }, true);
+document.addEventListener('input', ev => { if (ev.target.id === 'encQ') { encQ = ev.target.value; pintarEncList(); } });
+function imprimirBitacora(a) {
+  const C = critDe(a), L = encDe(a.id).slice().sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)) || String(x.creado).localeCompare(String(y.creado)));
+  const B = (t, v) => v ? `<h4>${esc(t)}</h4><p>${esc(v).replace(/\n/g, '<br>')}</p>` : '';
+  const cuerpo = L.map(e => {
+    const t = TT[e.tipo] || TT.otra, camb = cambiosEnc.filter(c => c.encuentro_id === e.id);
+    return `<section><h3>${esc(fcorta(e.fecha))} · ${esc(t.t)} (${esc(t.d)})${t.ob ? ' · Obligatoria' : ''}</h3><p class="m">Duración: ${e.duracion_min ? esc(hm(e.duracion_min)) : 'sin dato'}${e.autor ? ' · Registró: ' + esc(nomDoc(e.autor)) : ''}${t.ob ? ' · Formulario EE/RPF: ' + (e.registrado_rpf ? 'anotado' : 'falta anotar') : ''}</p>
+    ${e.crit ? `<h4>Criterios estimados</h4><p>${C.map(x => x.k + ' ' + (pv(e.crit, x.k) ?? '–') + '/' + x.max).join(' · ')} · Total ${tot(e.crit, C)}/${totMax(C)}</p>` : ''}
+    ${e.pedidos && Object.keys(e.pedidos).length ? `<h4>Pedido al alumno</h4><p>${Object.entries(e.pedidos).map(([k, v]) => (v ? '✓ ' : '✗ ') + esc(k)).join('<br>')}</p>` : ''}
+    ${B('Temas tratados', e.temas)}${B('Sugerencias y preguntas dadas', e.sugerencias)}${B('Material entregado', [e.material, e.enlace].filter(Boolean).join(' · '))}${B('Próximos pasos' + (e.proxima_fecha ? ' (para el ' + fcorta(e.proxima_fecha) + ')' : ''), e.proximos)}
+    ${camb.length ? `<h4>Cambios después de registrarlo</h4><p>${camb.map(c => esc(fcorta(String(c.cuando).slice(0, 10)) + ' ' + String(c.cuando).slice(11, 16) + ' · ' + (c.quien ? nomDoc(c.quien) : 'Sin dato') + ': ' + (c.campos || []).join(', '))).join('<br>')}</p>` : ''}</section>`;
+  }).join('') || '<p>Sin encuentros registrados.</p>';
+  const min = L.reduce((s, e) => s + (Number(e.duracion_min) || 0), 0);
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Bitácora · ${esc(a.codigo)}</title><style>
+  body{font:12pt/1.5 Georgia,'Times New Roman',serif;color:#111;margin:2cm}h1{font-size:18pt;margin:0 0 4pt}h2{font-size:12pt;font-weight:normal;color:#444;margin:0 0 14pt}
+  h3{font-size:13pt;margin:18pt 0 2pt;border-top:1px solid #999;padding-top:10pt}h4{font-size:10.5pt;margin:8pt 0 2pt;font-family:Arial,sans-serif}p{margin:0 0 4pt}.m{color:#444;font-size:10pt;font-family:Arial,sans-serif}
+  section{break-inside:avoid-page}.pi{border:1px solid #999;padding:8pt;margin:8pt 0}footer{margin-top:24pt;font-size:9pt;color:#555}</style></head><body>
+  <h1>Bitácora de encuentros · ${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''}</h1>
+  <h2>${esc(descAsig(a) || 'Asignatura sin definir')} · ${a.promocion ? esc(nomPromo(a.promocion)) : 'Sin promoción'} · Docente: ${a.supervisor ? esc(nomDoc(a.supervisor)) : 'sin asignar'} · ${L.length} encuentro${L.length === 1 ? '' : 's'} · ${esc(hm(min))} de supervisión</h2>
+  <div class="pi"><b>Pregunta de investigación:</b> ${a.pregunta ? esc(a.pregunta) : 'todavía sin formular'}</div>${cuerpo}
+  <footer>Seguimiento de Monografía · impreso el ${esc(fcorta(today()))}</footer></body></html>`;
+  const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
+  const d = fr.contentWindow.document; d.open(); d.write(html); d.close();
+  setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('No se pudo abrir la impresión en este navegador.'); } setTimeout(() => fr.remove(), 60000); }, 300);
+}
 
 /* ---------- registro para el formulario EE/RPF ---------- */
 const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -977,7 +1055,8 @@ function renderAlumno() {
   const a = alumnoActual();
   $('#meta').textContent = a ? a.email : email;
   if (!a) { $('#app').innerHTML = '<div class="solo"><div class="card empty"><h2>Sin datos</h2><p>Tu docente todavía no te registró.</p></div></div>'; return; }
-  let main = tabsHTML([['avance', 'Mi avance'], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
+  let main = tabsHTML([['avance', 'Mi avance'], ['enc', `Mis encuentros (${encDe(a.id).length})`], ['refl', 'Mis reflexiones'], ['pi', 'Mi pregunta']]);
+  if (tab === 'enc') main += bitacoraHTML(a, true);
   if (tab === 'avance') {
     const sc = escala(a.id), es = encDe(a.id), nx = sc.next;
     main += recordatorioAlumnoHTML(a) + agendaAlumnoHTML(a) + plazosAlumnoHTML(a) + previstaHTML(a, true);
@@ -986,7 +1065,7 @@ function renderAlumno() {
     ${sc.html}
     ${nx ? `<div class="guia"><b>Tu próximo encuentro: ${esc(TT[nx].t)} · ${esc(TT[nx].d)}${TT[nx].ob ? ' (obligatorio)' : ''} — ${esc(TT[nx].et)}</b><b>Traé</b><ul>${TT[nx].pedir.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></div>` : '<div class="guia"><b>Completaste los seis encuentros.</b></div>'}
     ${critHTML(a.id, true)}</section>
-    <div class="log"><h3>Tus encuentros · ${es.length}</h3>${es.map(e => encHTML(e, true)).join('') || '<div class="card empty"><p>Todavía no hay encuentros registrados.</p></div>'}</div>`;
+    ${ultimoEncHTML(a, true)}`;
   } else if (tab === 'refl') {
     const rs = reflex.filter(r => r.alumno_id === a.id);
     main += `<section class="card"><h2 style="font-size:28px">Mi espacio de reflexión</h2>
@@ -1036,6 +1115,10 @@ document.addEventListener('click', async ev => {
     else if (act === 'blanq') blanquear(b.dataset.id);
     else if (act === 'guardarCupo') await guardarCupo();
     else if (act === 'newAg') formAgenda();
+    else if (act === 'encF') { encF = b.dataset.v; render(); const x = document.querySelector(`[data-act=encF][data-v="${encF}"]`); if (x) x.focus(); }
+    else if (act === 'encOrd') { encOrden = encOrden === 'desc' ? 'asc' : 'desc'; render(); const x = document.querySelector('[data-act=encOrd]'); if (x) x.focus(); }
+    else if (act === 'encAll' || act === 'encNone') { document.querySelectorAll('details.encd').forEach(d => { d.open = act === 'encAll'; }); }
+    else if (act === 'encPrint' && a) imprimirBitacora(a);
     else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = 'Formulario EE/RPF · ' + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
     else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
@@ -1721,8 +1804,11 @@ function formEnc(e, ag) {
     else id = (await q(sb.from('encuentros').insert(d).select('id').single())).id;
     const filas = [];
     for (const x of CRIT) { const p = fd.get('p_' + x.k), n = (fd.get('n_' + x.k) || '').trim(); if (p !== '' && p != null) filas.push({ encuentro_id: id, criterio: x.k, puntaje: Number(p), comentario: n || null }); }
+    const antes = e.id ? JSON.stringify(CRIT.map(x => [x.k, pv(e.crit || {}, x.k), ((e.crit || {})[x.k] || {}).nota || null])) : null;
+    const despues = JSON.stringify(CRIT.map(x => { const f = filas.find(y => y.criterio === x.k); return [x.k, f ? f.puntaje : null, f ? f.comentario : null]; }));
     await q(sb.from('estimaciones').delete().eq('encuentro_id', id));
     if (filas.length) await q(sb.from('estimaciones').insert(filas));
+    if (e.id && antes !== despues) { try { await q(sb.from('encuentros_cambios').insert({ encuentro_id: id, campos: ['criterios'] })); } catch (er) { /* el historial no debe frenar el guardado */ } }
     const turno = fd.get('agenda') || null, previo = agenda.find(x => x.encuentro_id === id);
     if (previo && previo.id !== turno) await q(sb.from('agenda').update({ estado: 'programado', encuentro_id: null }).eq('id', previo.id));
     if (turno) await q(sb.from('agenda').update({ estado: 'realizado', encuentro_id: id }).eq('id', turno));

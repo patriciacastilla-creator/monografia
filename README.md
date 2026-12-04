@@ -252,3 +252,11 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 
 - **Dictar** (solo docentes y coordinación): botón 🎤 debajo de cada cuadro de texto libre. Usa el reconocimiento de voz del navegador (Chrome, Edge, Safari; en Firefox no aparece). En Chrome y Edge la voz se procesa en los servidores del navegador. El idioma sigue el del alumno (es-AR, en-US o fr-FR). Lo dictado se agrega a lo que ya estaba escrito.
 - **Escuchar** (todos): botón 🔊 en cada cuadro de texto y en los textos de la página (guías de cada encuentro, avisos, recordatorios, descriptores de criterios y calificación prevista). Se lee en el mismo dispositivo, sin enviar nada.
+
+## Bitácora de encuentros (`supabase/etapa7.sql`)
+
+- Pestaña **Encuentros** en la ficha (docente y coordinación) y **Mis encuentros** (alumno): todos los encuentros, plegables (*Desplegar todos* / *Plegar todos*), con filtro (todos, reflexiones obligatorias, consultas), búsqueda de palabras y orden (reciente primero o cronológico).
+- Cada encuentro muestra lo **acordado en el encuentro anterior** y los **criterios comparados** con la estimación previa (↑ ↓).
+- **Imprimir bitácora**: documento con todos los encuentros del alumno (guardar como PDF desde la impresión).
+- **Historial de cambios**: si se edita un encuentro ya registrado, queda quién, cuándo y qué partes cambió (lo ven docente y coordinación; no el alumno). Marcar el formulario EE/RPF no cuenta como cambio.
+- En *Seguimiento* queda solo el último encuentro, con el botón para ver todos.
