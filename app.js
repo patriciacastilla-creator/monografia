@@ -1,11 +1,14 @@
 // Seguimiento de Monografía IB — roles coordinador, docente y estudiante.
 // Datos en Supabase (PostgreSQL). Ver README.md para instalarlo.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=29';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=31';
+import { LANG, traducir, instalarPrefs, agregarEN, tr, trLineas, trHTML } from './i18n.js?v=31';
 
 const $ = s => document.querySelector(s);
+instalarPrefs();
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MES = LANG === 'en' ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] : ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const LOC = LANG === 'en' ? 'en-US' : 'es-AR';
 const SEM = { verde: 'En buen camino', amarillo: 'Requiere ajustes', rojo: 'Riesgo alto' };
 const fdate = f => { if (!f) return { d: '–', m: '' }; const [y, m, d] = String(f).slice(0, 10).split('-'); return { d: Number(d), m: (MES.at(Number(m) - 1) || '') + ' ' + y }; };
 const fcorta = f => { const x = fdate(f); return x.d + ' ' + x.m; };
@@ -21,7 +24,7 @@ const sb = window.__SB_MOCK__ || createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 /* ---------- estado ---------- */
 let rol = null, email = '', rolReal = null, emailReal = '', como = null, TIPOS = [], TT = {}, ORDEN = [], CRIT = [];
 const alumnoActual = () => como && como.rol === 'estudiante' ? alumnos.find(x => x.id === como.id) : alumnos[0];
-let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), CRITP = {}, LETRASP = {}, cambiosEnc = [], encF = 'todos', encQ = '', encOrden = 'desc', encOpen = null, encCtx = null, U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
+let alumnos = [], priv = {}, encuentros = [], reflex = [], props = {}, docentes = [], cuentas = {}, asigs = [], docAsig = {}, promos = [], hist = [], agenda = [], plazos = [], entregas = [], previstas = [], marcos = [], cargas = [], adminTab = 'docentes', selA = new Set(), CRITP = {}, LETRASP = {}, LETRASP_ES = {}, LETRASP_EN = {}, cambiosEnc = [], encF = 'todos', encQ = '', encOrden = 'desc', encOpen = null, encCtx = null, U = { verde_pct: 60, amarillo_pct: 40, naranja_pct: 20, aviso_dias: 7, amarillo_dias: 7, naranja_dias: 21, sin_encuentro_dias: 30 };
 let filtroEstado = 'todos', sel = null, tab = 'seg', infA = null, borradorPI = null, piSucio = false, vista = 'reg', filtro = 'todos', filtroPanel = 'todos';
 const esDoc = () => rol === 'docente' || rol === 'coordinador';
 const nomDoc = e => { const d = docentes.find(x => x.email === e); return d ? (d.nombre || d.email) : (e || 'Sin docente'); };
@@ -56,9 +59,9 @@ const tot = (c, C = CRIT) => C.reduce((s, x) => s + (pv(c, x.k) || 0), 0);
 const critDe = a => (a && a.promocion && CRITP[a.promocion] && CRITP[a.promocion].length) ? CRITP[a.promocion] : CRIT;
 const critId = id => critDe(alumnos.find(x => x.id === id));
 const totMax = C => C.reduce((t, x) => t + x.max, 0);
-const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const DIAS = LANG === 'en' ? ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] : ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const fHora = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-const fDiaLargo = iso => { const d = new Date(iso); return DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + (MES[d.getMonth()] || '') + ' · ' + fHora(iso); };
+const fDiaLargo = iso => { const d = new Date(iso); return (LANG === 'en' ? DIAS[d.getDay()] + ', ' + (MES[d.getMonth()] || '') + ' ' + d.getDate() : DIAS[d.getDay()] + ' ' + d.getDate() + ' de ' + (MES[d.getMonth()] || '')) + ' · ' + fHora(iso); };
 const isoLocal = iso => { const d = new Date(iso); return { f: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), h: fHora(iso) }; };
 const agDe = id => agenda.filter(x => x.alumno_id === id && x.estado !== 'cancelado').sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
 const tituloAg = x => x.adicional ? x.titulo : (TT[x.tipo] || TT.otra).t;
@@ -66,7 +69,7 @@ const traerAg = x => x.adicional ? String(x.traer || '').split('\n').map(t => t.
 const finAg = x => new Date(new Date(x.inicio).getTime() + (Number(x.duracion_min) || 30) * 60000);
 const vencidoAg = x => x.estado === 'programado' && finAg(x) < new Date();
 const diasHasta = iso => { const a = new Date(); a.setHours(0, 0, 0, 0); const b = new Date(iso); b.setHours(0, 0, 0, 0); return Math.round((b - a) / 864e5); };
-const cuandoTxt = iso => { const n = diasHasta(iso); return n === 0 ? 'hoy' : n === 1 ? 'mañana' : n > 1 && n < 7 ? 'el ' + DIAS[new Date(iso).getDay()] : 'el ' + fDiaLargo(iso).split(' · ')[0]; };
+const cuandoTxt = iso => { const n = diasHasta(iso), en = LANG === 'en'; return n === 0 ? (en ? 'today' : 'hoy') : n === 1 ? (en ? 'tomorrow' : 'mañana') : n > 1 && n < 7 ? (en ? 'on ' : 'el ') + DIAS[new Date(iso).getDay()] : (en ? 'on ' : 'el ') + fDiaLargo(iso).split(' · ')[0]; };
 const encDe = id => encuentros.filter(e => e.alumno_id === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || String(b.creado).localeCompare(String(a.creado)));
 const histCrit = id => encDe(id).filter(e => e.crit).slice().reverse();
 
@@ -353,17 +356,31 @@ async function cargar() {
   cambiosEnc = cec;
   entregas = et; previstas = cp; marcos = mc; cargas = ci;
   CRITP = {}; LETRASP = {};
-  for (const c of crp) (CRITP[c.promocion] = CRITP[c.promocion] || []).push({ k: String(c.codigo).trim(), n: c.nombre, max: c.puntaje_max, q: c.pregunta || '', o: c.orden, b: nip.filter(n => n.promocion === c.promocion && String(n.criterio).trim() === String(c.codigo).trim()).sort((x, y) => x.desde - y.desde).map(n => [n.desde, n.hasta, n.descriptor]) });
+  const EN_ = LANG === 'en';
+  for (const c of crp) (CRITP[c.promocion] = CRITP[c.promocion] || []).push({ k: String(c.codigo).trim(), n: EN_ && c.nombre_en ? c.nombre_en : c.nombre, max: c.puntaje_max, q: (EN_ && c.pregunta_en ? c.pregunta_en : c.pregunta) || '', o: c.orden,
+    es: { n: c.nombre, q: c.pregunta || '' }, en: { n: c.nombre_en || '', q: c.pregunta_en || '' },
+    b: nip.filter(n => n.promocion === c.promocion && String(n.criterio).trim() === String(c.codigo).trim()).sort((x, y) => x.desde - y.desde).map(n => [n.desde, n.hasta, EN_ && n.descriptor_en ? n.descriptor_en : n.descriptor, n.descriptor, n.descriptor_en || '']) });
   for (const k in CRITP) CRITP[k].sort((x, y) => x.o - y.o || x.k.localeCompare(y.k));
-  for (const l of lep) (LETRASP[l.promocion] = LETRASP[l.promocion] || {})[l.letra] = l.descriptor;
+  LETRASP_ES = {}; LETRASP_EN = {};
+  for (const l of lep) { (LETRASP[l.promocion] = LETRASP[l.promocion] || {})[l.letra] = EN_ && l.descriptor_en ? l.descriptor_en : l.descriptor; (LETRASP_ES[l.promocion] ||= {})[l.letra] = l.descriptor; (LETRASP_EN[l.promocion] ||= {})[l.letra] = l.descriptor_en || ''; }
   docentes = dc; asigs = ai; promos = pr; hist = hi; agenda = ag; plazos = pz;
   const um = cf.find(x => x.clave === 'umbrales_estado'); if (um && um.valor) U = { ...U, ...um.valor };
   docAsig = {}; for (const x of da) (docAsig[x.email] ||= new Set()).add(x.asignatura);
   TIPOS = ti.map(t => ({ k: t.codigo, t: t.nombre, d: t.descripcion, et: t.etapa || '', ob: t.obligatoria, pedir: t.pedir || [], preg: t.preguntas || [] }));
+  if (LANG === 'en') {
+    // Textos guardados en español (por ejemplo, lo pedido en cada encuentro) se traducen con los mismos datos.
+    const m = {};
+    for (const t of TIPOS) { const e = TIPOS_EN[t.k]; if (!e) continue; m[t.t] = e.t; m[t.d] = e.d; if (t.et) m[t.et] = e.et; (t.pedir || []).forEach((p, i) => { if (e.pedir[i]) m[p] = e.pedir[i]; }); (t.preg || []).forEach((p, i) => { if (e.preg[i]) m[p] = e.preg[i]; }); }
+    for (const x of asigs) if (ASIG_EN[x.codigo]) m[x.nombre] = ASIG_EN[x.codigo];
+    for (const c of cr) if (CRIT_EN[c.codigo.trim()]) { m[c.nombre] = CRIT_EN[c.codigo.trim()].n; if (c.pregunta) m[c.pregunta] = CRIT_EN[c.codigo.trim()].q; }
+    agregarEN(m);
+    TIPOS = TIPOS.map(t => TIPOS_EN[t.k] ? { ...t, ...TIPOS_EN[t.k] } : t); asigs = asigs.map(x => ({ ...x, nombre_es: x.nombre, nombre: ASIG_EN[x.codigo] || x.nombre, grupo: GRUPO_EN[x.grupo] || x.grupo }));
+  }
   TT = Object.fromEntries(TIPOS.map(x => [x.k, x]));
-  if (!TT.otra) TT.otra = { k: 'otra', t: 'Otra consulta', d: 'Reunión de apoyo', et: '', pedir: [], preg: [] };
+  if (!TT.otra) TT.otra = LANG === 'en' ? { k: 'otra', ...TIPOS_EN.otra } : { k: 'otra', t: 'Otra consulta', d: 'Reunión de apoyo', et: '', pedir: [], preg: [] };
   ORDEN = TIPOS.filter(t => t.k !== 'otra').map(t => t.k);
   CRIT = cr.map(c => ({ k: c.codigo.trim(), n: c.nombre, max: c.puntaje_max, q: c.pregunta, b: ni.filter(n => n.criterio.trim() === c.codigo.trim()).map(n => [n.desde, n.hasta, n.descriptor]) }));
+  if (LANG === 'en') CRIT = CRIT.map(c => CRIT_EN[c.k] ? { ...c, n: CRIT_EN[c.k].n, q: CRIT_EN[c.k].q } : c);
   alumnos = al;
   const porEnc = {};
   for (const x of es) { (porEnc[x.encuentro_id] ||= {})[x.criterio.trim()] = { p: x.puntaje, nota: x.comentario || '' }; }
@@ -482,7 +499,7 @@ function renderDocente() {
       const rs = reflex.filter(r => r.alumno_id === a.id);
       main += `<section class="card"><h2 style="font-size:28px">Espacio de reflexión de ${esc(a.codigo)}</h2><p class="hint">Lo escribe el alumno. Vos lo podés leer, no editar. Total: ${rs.reduce((s, r) => s + palabras(r.texto), 0)} palabras en ${rs.length} entradas.</p></section>${rs.map(r => reflHTML(r, false)).join('') || '<div class="card empty" style="margin-top:12px"><p>Todavía no escribió reflexiones.</p></div>'}`;
     } else {
-      main += `<section class="card"><h2 style="font-size:28px">Propuesta de pregunta de ${esc(a.codigo)}</h2>${pr ? `<p class="hint">Última actualización: ${esc(new Date(pr.actualizado).toLocaleString('es-AR'))}</p><pre style="white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 Geist,system-ui,sans-serif">${esc(resumenPI(pr.datos || {}))}</pre>` : '<p class="hint">El alumno todavía no completó el formulario “Del área a la pregunta”.</p>'}</section>`;
+      main += `<section class="card"><h2 style="font-size:28px">Propuesta de pregunta de ${esc(a.codigo)}</h2>${pr ? `<p class="hint">Última actualización: ${esc(new Date(pr.actualizado).toLocaleString(LOC))}</p><pre style="white-space:pre-wrap;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 Geist,system-ui,sans-serif">${esc(resumenPI(pr.datos || {}))}</pre>` : '<p class="hint">El alumno todavía no completó el formulario “Del área a la pregunta”.</p>'}</section>`;
     }
   }
   $('#app').innerHTML = `<div class="layout"><aside><div class="head"><h2>${rol === 'coordinador' ? 'Alumnos' : 'Mis alumnos'}</h2>${rol === 'coordinador' ? '<button class="btn sm" type="button" data-act="newA">+ Alumno</button>' : ''}</div>${rol !== 'coordinador' ? (() => { const d = docentes.find(x => x.email === email) || {}, n = activosDe(email); return `<p class="hint" style="margin:0 0 10px">${n} asignado${n === 1 ? '' : 's'}${d.cupo ? ' de ' + d.cupo + ' (tu cupo)' : ' · todavía sin cupo cargado'}</p>`; })() : ''}${filtroHTML}<div class="rail" id="rail">${rail}</div></aside><section class="principal" aria-label="Seguimiento del alumno">${main}</section></div>`;
@@ -546,21 +563,21 @@ function agendaAlumnoHTML(a) {
 // Calendario: archivo .ics (celular y computadora) y enlace de Google Calendar.
 const icsFecha = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const icsTxt = t => String(t || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, m => '\\' + m);
-function descAg(x) { const tr = traerAg(x); return 'Monografía IB · ' + tituloAg(x) + (x.adicional && x.motivo ? '\nMotivo: ' + x.motivo : '') + (tr.length ? '\nLlevá: ' + tr.join('; ') : '') + '\n' + volver(); }
+function descAg(x) { const tr = traerAg(x), en = LANG === 'en'; return (en ? 'IB Extended Essay · ' : 'Monografía IB · ') + tituloAg(x) + (x.adicional && x.motivo ? (en ? '\nReason: ' : '\nMotivo: ') + x.motivo : '') + (tr.length ? (en ? '\nBring: ' : '\nLlevá: ') + tr.join('; ') : '') + '\n' + volver(); }
 function descargarICS(x) {
   const ini = new Date(x.inicio), fin = finAg(x);
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Seguimiento de Monografia IB//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
     'UID:' + x.id + '@monografia', 'DTSTAMP:' + icsFecha(new Date()), 'DTSTART:' + icsFecha(ini), 'DTEND:' + icsFecha(fin),
-    'SUMMARY:' + icsTxt('Monografía: ' + tituloAg(x)), 'DESCRIPTION:' + icsTxt(descAg(x)), x.lugar ? 'LOCATION:' + icsTxt(x.lugar) : '',
-    'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt('Mañana: ' + tituloAg(x)), 'END:VALARM',
-    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt('En 2 horas: ' + tituloAg(x)), 'END:VALARM',
+    'SUMMARY:' + icsTxt((LANG === 'en' ? 'Extended Essay: ' : 'Monografía: ') + tituloAg(x)), 'DESCRIPTION:' + icsTxt(descAg(x)), x.lugar ? 'LOCATION:' + icsTxt(x.lugar) : '',
+    'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt((LANG === 'en' ? 'Tomorrow: ' : 'Mañana: ') + tituloAg(x)), 'END:VALARM',
+    'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsTxt((LANG === 'en' ? 'In 2 hours: ' : 'En 2 horas: ') + tituloAg(x)), 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
   const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' })), l = document.createElement('a');
   l.href = url; l.download = 'Monografia_' + tituloAg(x).replace(/[^\w]+/g, '_') + '.ics'; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   toast('Abrí el archivo descargado para agregarlo a tu calendario.');
 }
 function gcalURL(x) {
-  const p = new URLSearchParams({ action: 'TEMPLATE', text: 'Monografía: ' + tituloAg(x), dates: icsFecha(new Date(x.inicio)) + '/' + icsFecha(finAg(x)), details: descAg(x) });
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: (LANG === 'en' ? 'Extended Essay: ' : 'Monografía: ') + tituloAg(x), dates: icsFecha(new Date(x.inicio)) + '/' + icsFecha(finAg(x)), details: descAg(x) });
   if (x.lugar) p.set('location', x.lugar);
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
@@ -702,7 +719,7 @@ const LETRAS = {
   D: 'Falta investigación a fondo y la pregunta es difícil de responder; conocimiento a veces poco pertinente; análisis poco pertinente y conclusiones incoherentes; sin evaluación. Reflexión limitada.',
   E: 'Poca claridad sobre qué es una monografía; enfoque no sistemático; conocimiento limitado; análisis incoherente. Reflexión sin pruebas. Con E no se obtiene el diploma.'
 };
-const letrasDe = a => ({ ...LETRAS, ...((a && LETRASP[a.promocion]) || {}) });
+const letrasDe = a => ({ ...(LANG === 'en' ? LETRAS_EN : LETRAS), ...((a && LETRASP[a.promocion]) || {}) });
 function previstaHTML(a, paraAlumno) {
   const LETRAS = letrasDe(a);
   const hs = prevDe(a.id), u = hs.at(-1);
@@ -754,25 +771,29 @@ function formCopiarCrit(p) {
 let MC = null;
 function formCritPromo(p) {
   if (!p) return;
-  const fin = !!p.finalizada, bloq = !fin && conEstim(p.codigo), fijo = fin || bloq, L = { ...LETRAS, ...(LETRASP[p.codigo] || {}) };
-  MC = { p, fijo, bloq, crit: JSON.parse(JSON.stringify(critPromo(p.codigo) || CRIT)).map(x => ({ k: x.k, n: x.n, max: x.max, q: x.q || '', b: x.b.map(b => ({ d: b[0], h: b[1], t: b[2] })) })), L };
+  const fin = !!p.finalizada, bloq = !fin && conEstim(p.codigo), fijo = fin || bloq;
+  const L = { ...LETRAS, ...(LETRASP_ES[p.codigo] || {}) }, LE = { ...LETRAS_EN, ...Object.fromEntries(Object.entries(LETRASP_EN[p.codigo] || {}).filter(([, v]) => v)) };
+  const base = critPromo(p.codigo);
+  MC = { p, fijo, bloq, L, LE, crit: base ? base.map(x => ({ k: x.k, n: x.es.n, nEn: x.en.n, max: x.max, q: x.es.q, qEn: x.en.q, b: x.b.map(b => ({ d: b[0], h: b[1], t: b[3], tEn: b[4] })) }))
+    : CRIT.map(x => ({ k: x.k, n: x.n, nEn: (CRIT_EN[x.k] || {}).n || '', max: x.max, q: x.q || '', qEn: (CRIT_EN[x.k] || {}).q || '', b: x.b.map(b => ({ d: b[0], h: b[1], t: b[2], tEn: '' })) })) };
   openPanel(`<h2>Criterios · ${esc(p.nombre)}</h2>
   ${fin ? '<p class="aviso">La promoción está finalizada: los criterios quedan fijos. Para cambiarlos, reabrila en Promociones.</p>' : bloq ? '<p class="aviso">Esta promoción ya tiene correcciones cargadas con estos criterios: quedan fijos y no se pueden modificar. Para otro año, creá la promoción y copialos desde acá.</p>' : '<p class="hint">Cada criterio tiene un código de una letra, su puntaje máximo y bandas que van de 1 al máximo, sin huecos (por ejemplo 1–2, 3–4, 5–6). El 0 es “no alcanza ningún nivel”.</p>'}
   <div id="crEd"></div><p class="ferr" id="feCr" role="alert"></p>
   ${fijo ? '<div class="pact"><button class="btn pri" type="button" data-act="close">Cerrar</button></div>' : acts}`, fijo ? null : async () => {
     const reactivar = () => { const b = $('#panel [type=submit]'); if (b) b.disabled = false; };
     leerMC(); const err = validarMC(); if (err) { $('#feCr').textContent = err; reactivar(); return; }
-    const crit = MC.crit.map(x => ({ codigo: x.k, nombre: x.n, puntaje_max: x.max, pregunta: x.q, bandas: x.b.map(b => ({ desde: b.d, hasta: b.h, descriptor: b.t })) }));
-    await q(sb.rpc('guardar_criterios', { p_promo: p.codigo, p_crit: crit, p_letras: MC.L }));
+    const crit = MC.crit.map(x => ({ codigo: x.k, nombre: x.n, nombre_en: x.nEn || '', puntaje_max: x.max, pregunta: x.q, pregunta_en: x.qEn || '', bandas: x.b.map(b => ({ desde: b.d, hasta: b.h, descriptor: b.t, descriptor_en: b.tEn || '' })) }));
+    const letras = Object.fromEntries(['A', 'B', 'C', 'D', 'E'].map(l => [l, { es: MC.L[l], en: MC.LE[l] || '' }]));
+    await q(sb.rpc('guardar_criterios', { p_promo: p.codigo, p_crit: crit, p_letras: letras }));
     closePanel(); toast('Criterios de ' + p.nombre + ' guardados'); await recargar();
   });
   pintarMC();
   $('#crEd').addEventListener('click', ev => {
     const b = ev.target.closest('[data-cr]'); if (!b) return; leerMC();
     const [op, i, j] = [b.dataset.cr, Number(b.dataset.i), Number(b.dataset.j)];
-    if (op === 'addC') { const usadas = new Set(MC.crit.map(x => x.k)), k = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !usadas.has(l)); MC.crit.push({ k: k || '', n: '', max: 4, q: '', b: [{ d: 1, h: 2, t: '' }, { d: 3, h: 4, t: '' }] }); }
+    if (op === 'addC') { const usadas = new Set(MC.crit.map(x => x.k)), k = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').find(l => !usadas.has(l)); MC.crit.push({ k: k || '', n: '', nEn: '', max: 4, q: '', qEn: '', b: [{ d: 1, h: 2, t: '', tEn: '' }, { d: 3, h: 4, t: '', tEn: '' }] }); }
     else if (op === 'delC') MC.crit.splice(i, 1);
-    else if (op === 'addB') { const c = MC.crit[i], u = c.b.at(-1); c.b.push({ d: u ? u.h + 1 : 1, h: u ? Math.min(c.max, u.h + 2) : c.max, t: '' }); }
+    else if (op === 'addB') { const c = MC.crit[i], u = c.b.at(-1); c.b.push({ d: u ? u.h + 1 : 1, h: u ? Math.min(c.max, u.h + 2) : c.max, t: '', tEn: '' }); }
     else if (op === 'delB') MC.crit[i].b.splice(j, 1);
     pintarMC();
     const f = op === 'addC' ? $('#crN_' + (MC.crit.length - 1)) : op === 'addB' ? $(`#crT_${i}_${MC.crit[i].b.length - 1}`) : null; if (f) f.focus();
@@ -783,22 +804,25 @@ function pintarMC() {
   $('#crEd').innerHTML = MC.crit.map((x, i) => `<fieldset class="bloque crit-ed"><legend>Criterio ${esc(x.k || '?')}${x.n ? ' · ' + esc(x.n) : ''}</legend>
     <div class="row3"><div><label for="crK_${i}">Código (una letra)</label><input id="crK_${i}" maxlength="1" value="${esc(x.k)}" ${dis(est)} style="max-width:90px;text-transform:uppercase"></div>
     <div style="grid-column:span 2"><label for="crN_${i}">Nombre</label><input id="crN_${i}" value="${esc(x.n)}" ${dis(ro)}></div></div>
+    <label for="crNe_${i}">Nombre · versión en inglés (opcional)</label><input id="crNe_${i}" lang="en" value="${esc(x.nEn || '')}" ${dis(ro)}>
     <label for="crM_${i}">Puntaje máximo</label><input id="crM_${i}" type="number" min="1" max="50" value="${x.max}" ${dis(est)} style="max-width:120px">
     <label for="crQ_${i}">Pregunta de orientación</label><textarea id="crQ_${i}" ${dis(ro)} style="min-height:60px">${esc(x.q)}</textarea>
+    <label for="crQe_${i}">Pregunta de orientación · versión en inglés (opcional)</label><textarea id="crQe_${i}" lang="en" ${dis(ro)} style="min-height:60px">${esc(x.qEn || '')}</textarea>
     <p class="lbl-b">Bandas</p>
     ${x.b.map((b, j) => `<div class="banda-ed"><div class="row2"><div><label for="crD_${i}_${j}">Desde</label><input id="crD_${i}_${j}" type="number" min="1" max="50" value="${b.d}" ${dis(est)}></div><div><label for="crH_${i}_${j}">Hasta</label><input id="crH_${i}_${j}" type="number" min="1" max="50" value="${b.h}" ${dis(est)}></div></div>
       <label for="crT_${i}_${j}">Descriptor de ${b.d === b.h ? b.d : b.d + '–' + b.h} puntos</label><textarea id="crT_${i}_${j}" ${dis(ro)} style="min-height:60px">${esc(b.t)}</textarea>
+      <label for="crTe_${i}_${j}">Descriptor · versión en inglés (opcional)</label><textarea id="crTe_${i}_${j}" lang="en" ${dis(ro)} style="min-height:60px">${esc(b.tEn || '')}</textarea>
       ${est ? '' : `<button class="btn sm del" type="button" data-cr="delB" data-i="${i}" data-j="${j}">Quitar esta banda</button>`}</div>`).join('')}
     ${est ? '' : `<div class="acts"><button class="btn sm" type="button" data-cr="addB" data-i="${i}">+ Banda</button><button class="btn sm del" type="button" data-cr="delC" data-i="${i}">Quitar criterio ${esc(x.k)}</button></div>`}</fieldset>`).join('')
   + (est ? '' : `<button class="btn" type="button" data-cr="addC">+ Criterio</button>`)
-  + `<fieldset class="bloque"><legend>Descriptores de la calificación prevista (A–E)</legend>${['A', 'B', 'C', 'D', 'E'].map(l => `<label for="crL_${l}">Calificación ${l}</label><textarea id="crL_${l}" ${dis(ro)} style="min-height:60px">${esc(MC.L[l] || '')}</textarea>`).join('')}</fieldset>
+  + `<fieldset class="bloque"><legend>Descriptores de la calificación prevista (A–E)</legend>${['A', 'B', 'C', 'D', 'E'].map(l => `<label for="crL_${l}">Calificación ${l}</label><textarea id="crL_${l}" ${dis(ro)} style="min-height:60px">${esc(MC.L[l] || '')}</textarea><label for="crLe_${l}">Calificación ${l} · versión en inglés (opcional)</label><textarea id="crLe_${l}" lang="en" ${dis(ro)} style="min-height:60px">${esc(MC.LE[l] || '')}</textarea>`).join('')}</fieldset>
   <p class="hint">Total: ${totMax(MC.crit.map(x => ({ max: Number(x.max) || 0 })))} puntos.</p>`;
 }
 function leerMC() {
   if (!MC || MC.fijo) return; const v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
-  MC.crit.forEach((x, i) => { x.k = v('crK_' + i).trim().toUpperCase(); x.n = v('crN_' + i).trim(); x.max = Number(v('crM_' + i)); x.q = v('crQ_' + i).trim();
-    x.b.forEach((b, j) => { b.d = Number(v(`crD_${i}_${j}`)); b.h = Number(v(`crH_${i}_${j}`)); b.t = v(`crT_${i}_${j}`).trim(); }); });
-  for (const l of ['A', 'B', 'C', 'D', 'E']) MC.L[l] = v('crL_' + l).trim();
+  MC.crit.forEach((x, i) => { x.k = v('crK_' + i).trim().toUpperCase(); x.n = v('crN_' + i).trim(); x.nEn = v('crNe_' + i).trim(); x.max = Number(v('crM_' + i)); x.q = v('crQ_' + i).trim(); x.qEn = v('crQe_' + i).trim();
+    x.b.forEach((b, j) => { b.d = Number(v(`crD_${i}_${j}`)); b.h = Number(v(`crH_${i}_${j}`)); b.t = v(`crT_${i}_${j}`).trim(); b.tEn = v(`crTe_${i}_${j}`).trim(); }); });
+  for (const l of ['A', 'B', 'C', 'D', 'E']) { MC.L[l] = v('crL_' + l).trim(); MC.LE[l] = v('crLe_' + l).trim(); }
 }
 function validarMC() {
   if (!MC.crit.length) return 'Tiene que haber al menos un criterio.';
@@ -821,6 +845,33 @@ function validarMC() {
   for (const l of ['A', 'B', 'C', 'D', 'E']) if (!MC.L[l]) return `Falta el descriptor de la calificación ${l}.`;
   return '';
 }
+
+/* ---------- datos en inglés (asignaturas, encuentros, criterios de la base) ---------- */
+const ASIG_EN = { LIT: 'Language A: literature', LYL: 'Language A: language and literature', LB: 'Language B', LC: 'Classical languages', ASC: 'Social and cultural anthropology', ECO: 'Economics', FIL: 'Philosophy', GEO: 'Geography', GEM: 'Business management', HIS: 'History', POL: 'Global politics', PSI: 'Psychology', REL: 'World religions', SDI: 'Digital society', BIO: 'Biology', QUI: 'Chemistry', INF: 'Computer science', TD: 'Design technology', FIS: 'Physics', CDES: 'Sports, exercise and health science', MAT: 'Mathematics', AV: 'Visual arts', CIN: 'Film', DAN: 'Dance', MUS: 'Music', TEA: 'Theatre', SAS: 'Environmental systems and societies', LRT: 'Literature and performance' };
+const GRUPO_EN = { 'Estudios de Lengua y Literatura': 'Studies in language and literature', 'Adquisición de Lenguas': 'Language acquisition', 'Individuos y Sociedades': 'Individuals and societies', 'Ciencias': 'Sciences', 'Matemáticas': 'Mathematics', 'Artes': 'The arts', 'Transdisciplinarias': 'Interdisciplinary subjects' };
+const TIPOS_EN = {
+  c1: { t: 'Check-in 1', d: 'Initial ideas', et: 'Stage 1 · Topic and question', pedir: ['2 or 3 topic ideas', 'First readings or sources consulted', 'Start of the reflection space'], preg: ['What sparked your interest in this topic?', 'What have you read so far? What surprised you?', 'Is it a computer science problem or one from another discipline?', 'Is this research or building a product?', 'How will you organise your reflection space?'] },
+  c2: { t: 'Check-in 2', d: 'Resources and RQ', et: 'Stage 1 · Topic and question', pedir: ['Provisional research question', '3 to 5 academic sources', 'Variables and metrics to use'], preg: ['What will you change and what will you measure?', 'What exactly does “better” mean in your question?', 'Are there enough sources to answer it?', 'Do you have the equipment, the data and the time to do it?', 'Do you need to rephrase the question so it allows analysis?'] },
+  r1: { t: 'Reflection 1', d: 'First session', et: 'Stage 1 · Topic and question', pedir: ['Proposal: question, variables, metrics and method', 'Research and writing timeline', 'Extracts from the reflection space'], preg: ['Why does this topic interest you and why is it important?', 'What theory or concepts underpin your research?', 'Which methods will you use and why are they suitable?', 'Are there ethical or data-licensing issues to consider?', 'What are your next steps and when do you start writing?'] },
+  r2: { t: 'Reflection 2', d: 'Interim session', et: 'Stage 2 · Research and writing', pedir: ['Data obtained or preliminary results', 'A written extract (introduction or methodology)', 'Updated bibliography', 'Record of obstacles and decisions'], preg: ['What obstacles did you meet and how did you solve them?', 'Has your question or your understanding of the topic changed?', 'Are your methods working? What would you adjust?', 'What argument will you sustain in the essay?', 'How did you evaluate the reliability of your sources and your data?'] },
+  c3: { t: 'Check-in 3', d: 'Complete draft', et: 'Stage 2 · Research and writing', pedir: ['Complete draft, with time to read it', 'Word count', 'Complete bibliography'], preg: ['Is your question the same on the title page, in the introduction and in the conclusion?', 'I am not sure I follow your argument here: what did you mean?', 'Are you sure your data and calculations are accurate?', 'Are you sure this belongs in an appendix?', 'Does your conclusion include all your relevant findings?'] },
+  r3: { t: 'Reflection 3', d: 'Final interview', et: 'Stage 3 · Final version', pedir: ['Clean final version in PDF', 'Extracts from the reflection space that show how the process evolved', 'Ideas for the 500-word reflection'], preg: ['Which decision would you change if you started again?', 'At what point did your view of the problem change?', 'Which new skill will you use in another subject or at university?', 'How do you know your conclusions are reliable?', 'Can you confirm that all the work is your own?'] },
+  otra: { t: 'Other check-in', d: 'Support meeting', et: '', pedir: [], preg: [] }
+};
+const CRIT_EN = {
+  A: { n: 'Framework for the essay', q: 'Do the research question, the methods and the structure form an effective framework?' },
+  B: { n: 'Knowledge and understanding', q: 'Are knowledge and understanding of the topic demonstrated?' },
+  C: { n: 'Analysis and line of argument', q: 'Is the information analysed and is a coherent line of argument developed?' },
+  D: { n: 'Discussion and evaluation', q: 'Are the findings discussed and is the essay evaluated?' },
+  E: { n: 'Reflection', q: 'Is the effect of the experience on the student’s learning evaluated? (only the 500-word reflection)' }
+};
+const LETRAS_EN = {
+  A: 'Effective research and a well-focused question; excellent knowledge of the topic; skilful analysis and an argument sustained by evidence; the research is critically evaluated. Evaluative reflection, with explicit growth and transfer.',
+  B: 'Adequate research and an explorable question; good knowledge of the topic; coherent conclusions and a reasoned argument, often with evidence; some critical evaluation. Clear reflection, with signs of growth.',
+  C: 'Some research, but the question is not always explorable; generally relevant knowledge; partly relevant analysis and discussion more descriptive than analytical; an attempt at evaluation. Reflection with some signs of growth.',
+  D: 'Lacks thorough research and the question is hard to answer; knowledge sometimes of little relevance; analysis of little relevance and incoherent conclusions; no evaluation. Limited reflection.',
+  E: 'Little clarity about what an extended essay is; unsystematic approach; limited knowledge; incoherent analysis. Reflection without evidence. A grade E means the diploma is not awarded.'
+};
 
 /* ---------- voz: dictado (docentes y coordinación) y escuchar (todos) ----------
    Dictado: Web Speech API del navegador (Chrome, Edge, Safari). En Chrome/Edge la voz se procesa en
@@ -982,24 +1033,26 @@ function imprimirBitacora(a) {
   <div class="pi"><b>Pregunta de investigación:</b> ${a.pregunta ? esc(a.pregunta) : 'todavía sin formular'}</div>${cuerpo}
   <footer>Seguimiento de Monografía · impreso el ${esc(fcorta(today()))}</footer></body></html>`;
   const fr = document.createElement('iframe'); fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr);
-  const d = fr.contentWindow.document; d.open(); d.write(html); d.close();
+  const d = fr.contentWindow.document; d.open(); d.write(trHTML(html)); d.close();
   setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { toast('No se pudo abrir la impresión en este navegador.'); } setTimeout(() => fr.remove(), 60000); }, 300);
 }
 
 /* ---------- registro para el formulario EE/RPF ---------- */
-const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MESES_L = LANG === 'en' ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] : ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const iniciales = n => String(n || '').split(/\s+/).filter(w => w && !/^(de|del|la|los|las|y)$/i.test(w)).map(w => w[0].toUpperCase()).join('').slice(0, 3);
 // Año del Programa del Diploma: año 2 = los 12 meses anteriores a la convocatoria de la promoción.
 function anioPD(a, fecha) {
   const p = nomPromo(a.promocion).toLowerCase(), m = p.match(/([a-zá-ú]+)\s+(\d{4})/); if (!m) return null;
-  const mi = MESES_L.indexOf(m[1]); if (mi < 0) return null;
+  const MS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'], ME = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  const mi = MS.indexOf(m[1]) >= 0 ? MS.indexOf(m[1]) : ME.indexOf(m[1]); if (mi < 0) return null;
   const [y, mo] = String(fecha).slice(0, 7).split('-').map(Number), dif = (Number(m[2]) * 12 + mi) - (y * 12 + mo - 1);
   return dif <= 12 ? 2 : dif <= 24 ? 1 : null;
 }
 function rpfLinea(a, k) {
   const e = encDe(a.id).find(x => x.tipo === k), nom = (TT[k] || TT.otra).t;
-  if (!e) return { nom, txt: nom + ': pendiente', e: null };
+  if (!e) return { nom, txt: nom + (LANG === 'en' ? ': pending' : ': pendiente'), e: null };
   const [y, mo] = String(e.fecha).slice(0, 7).split('-').map(Number), ap = anioPD(a, e.fecha), ini = iniciales(nomDoc(e.autor && docentes.some(d => d.email === e.autor) ? e.autor : a.supervisor));
+  if (LANG === 'en') return { nom, e, ap, ini, mes: MESES_L[mo - 1] + ' ' + y, txt: `${nom}: ${MESES_L[mo - 1]} ${y} · ${ap ? 'DP year ' + ap : 'DP year not calculated'} · supervisor initials ${ini}` };
   return { nom, e, ap, ini, mes: MESES_L[mo - 1] + ' de ' + y, txt: `${nom}: ${MESES_L[mo - 1]} de ${y} · ${ap ? 'año ' + ap + ' del PD' : 'año del PD sin calcular'} · iniciales ${ini}` };
 }
 function rpfHTML(a) {
@@ -1119,7 +1172,7 @@ document.addEventListener('click', async ev => {
     else if (act === 'encOrd') { encOrden = encOrden === 'desc' ? 'asc' : 'desc'; render(); const x = document.querySelector('[data-act=encOrd]'); if (x) x.focus(); }
     else if (act === 'encAll' || act === 'encNone') { document.querySelectorAll('details.encd').forEach(d => { d.open = act === 'encAll'; }); }
     else if (act === 'encPrint' && a) imprimirBitacora(a);
-    else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = 'Formulario EE/RPF · ' + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
+    else if (act === 'rpfCopiar') { const al = alumnos.find(x => x.id === b.dataset.id); if (al) { const t = (LANG === 'en' ? 'EE/RPF form · ' : 'Formulario EE/RPF · ') + al.codigo + '\n' + ORDEN.filter(k => TT[k].ob).map(k => rpfLinea(al, k).txt).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado: pegalo en el formulario'); } catch (er) { toast('No se pudo copiar en este navegador'); } } }
     else if (act === 'rpfMarcar') { await q(sb.from('encuentros').update({ registrado_rpf: true }).eq('id', b.dataset.id)); toast('Marcado como anotado en el formulario'); await recargar(); }
     else if (act === 'plazosP') formPlazos(promos.find(x => x.codigo === b.dataset.id));
     else if (act === 'critP' || act === 'critEdit') { if (act === 'critP') { adminTab = 'criterios'; render(); } formCritPromo(promos.find(x => x.codigo === b.dataset.id)); }
@@ -1548,7 +1601,7 @@ function leerLista(txt) {
     else if (docentes.some(d => d.email === em)) err.push('es el correo de un docente');
     vistos.add(em);
     if (!r.codigo) err.push('falta el código');
-    if (asi) { const x = asigs.find(a => norm(a.codigo) === norm(asi) || norm(a.nombre) === norm(asi)); if (x) r.asignatura1 = x.codigo; else err.push(`no conozco la asignatura “${asi}”`); }
+    if (asi) { const x = asigs.find(a => norm(a.codigo) === norm(asi) || norm(a.nombre) === norm(asi) || norm(a.nombre_es) === norm(asi)); if (x) r.asignatura1 = x.codigo; else err.push(`no conozco la asignatura “${asi}”`); }
     if (pro) { const x = promos.find(p => norm(p.nombre) === norm(pro) || norm(p.codigo) === norm(pro)); if (!x) err.push(`no conozco la promoción “${pro}”`); else if (x.finalizada) err.push('la promoción está finalizada'); else r.promocion = x.codigo; }
     if (doc) {
       const d = docentes.find(x => norm(x.email) === norm(doc) || norm(x.nombre) === norm(doc));
@@ -1621,6 +1674,7 @@ async function exportarPlanilla() {
   const nombre = 'monografias-' + today();
   try {
     const X = await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');
+    if (LANG === 'en') filas.forEach((f, i) => { filas[i] = Object.fromEntries(Object.entries(f).map(([k, v]) => [tr(k), typeof v === 'string' ? tr(v) : v])); });
     const ws = X.utils.json_to_sheet(filas); ws['!cols'] = Object.keys(filas[0] || { a: 1 }).map(k => ({ wch: Math.min(40, Math.max(12, k.length + 2)) }));
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Monografías'); X.writeFile(wb, nombre + '.xlsx');
     toast('Planilla descargada');
@@ -1821,7 +1875,7 @@ function formEnc(e, ag) {
 const SECC = [['avance', 'Tu avance en los encuentros', 1], ['material', 'Lo que entregaste', 1], ['pendiente', 'Lo que falta entregar', 1], ['sug', 'Sugerencias y preguntas para seguir pensando', 1], ['crit', 'Cómo vas en los criterios de evaluación', 1], ['prox', 'Próximos pasos', 1], ['sem', 'Semáforo de viabilidad', 0]];
 function informe(a, o) {
   const CRIT = critDe(a), TM = totMax(CRIT);
-  const es = encDe(a.id).slice().reverse(), hechos = new Set(es.map(e => e.tipo)), hoy = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const es = encDe(a.id).slice().reverse(), hechos = new Set(es.map(e => e.tipo)), hoy = new Date().toLocaleDateString(LOC, { day: 'numeric', month: 'long', year: 'numeric' });
   const H = [], T = []; const h2 = t => { H.push('<h2>' + esc(t) + '</h2>'); T.push('', '== ' + t.toUpperCase() + ' =='); };
   H.push(`<h1>Informe de seguimiento de tu Monografía</h1><p class="m">${esc(a.codigo)}${a.nombre && a.nombre !== a.codigo ? ' · ' + esc(a.nombre) : ''} · ${esc(hoy)}</p>`); T.push('INFORME DE SEGUIMIENTO DE TU MONOGRAFÍA', a.codigo + (a.nombre ? ' · ' + a.nombre : '') + ' · ' + hoy);
   H.push(`<p><b>Tema:</b> ${esc(a.tema || 'sin definir')}<br><b>Pregunta de investigación:</b> ${esc(a.pregunta || 'todavía sin formular')}</p>`); T.push('Tema: ' + (a.tema || 'sin definir'), 'Pregunta de investigación: ' + (a.pregunta || 'todavía sin formular'));
@@ -1849,7 +1903,7 @@ function informe(a, o) {
     if (!e && !nx) { H.push('<p>Completaste los seis encuentros.</p>'); T.push('Completaste los seis encuentros.'); } }
   const body = H.join('\n');
   const doc = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Informe ${esc(a.codigo)}</title><style>body{font:15px/1.55 system-ui,sans-serif;color:#111;max-width:780px;margin:32px auto;padding:0 20px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 8px;border-bottom:2px solid #ff4f00;padding-bottom:4px}table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}th,td{border-bottom:1px solid #ddd;padding:7px;text-align:left;vertical-align:top}th{color:#555;font-weight:500}.m{color:#555;font-size:13px}@media print{body{margin:0}}</style></head><body>${body}<p class="m" style="margin-top:32px">Para imprimir o guardar como PDF: abrí este archivo en el navegador y usá Imprimir.</p></body></html>`;
-  return { body, doc, txt: T.join('\n').replace(/\n{3,}/g, '\n\n') };
+  return { body, doc: trHTML(doc), txt: trLineas(T.join('\n').replace(/\n{3,}/g, '\n\n')) };
 }
 function formInforme(a) {
   infA = a;
@@ -1894,7 +1948,7 @@ function formPIHTML(d) {
   const inp = (k, ph) => `<input type="text" id="pi_${k}" name="${k}" value="${esc(d[k])}" placeholder="${esc(ph)}">`;
   const ta = (k, ph) => `<textarea id="pi_${k}" name="${k}" placeholder="${esc(ph)}">${esc(d[k])}</textarea>`;
   return `<form id="fPI" autocomplete="off" onsubmit="return false">
-  <section class="card" style="margin-bottom:16px"><h2 style="font-size:28px">Del área de interés a la pregunta</h2><p class="hint">Cinco pasos, cada uno más preciso. Tu docente ve lo que guardes acá.${props[alumnoActual().id] ? ' Última vez guardado: ' + esc(new Date(props[alumnoActual().id].actualizado).toLocaleString('es-AR')) + '.' : ''}</p></section>
+  <section class="card" style="margin-bottom:16px"><h2 style="font-size:28px">Del área de interés a la pregunta</h2><p class="hint">Cinco pasos, cada uno más preciso. Tu docente ve lo que guardes acá.${props[alumnoActual().id] ? ' Última vez guardado: ' + esc(new Date(props[alumnoActual().id].actualizado).toLocaleString(LOC)) + '.' : ''}</p></section>
   <fieldset class="step"><legend>Paso 1 de 5</legend><h3>Área de interés</h3><p class="hint">Un campo amplio. Ejemplo: aprendizaje automático.</p>
   <div class="chips2" style="margin-top:10px">${AREAS.map(a => `<label><input type="radio" name="areaChip" value="${esc(a)}" ${d.area === a ? 'checked' : ''}>${esc(a)}</label>`).join('')}</div>
   <label for="piArea">Área elegida</label><input type="text" id="piArea" name="area" value="${esc(d.area)}">

@@ -456,3 +456,8 @@ details.encd .ent.compacto{border:0;border-top:1px solid var(--line);border-radi
 .blk.acordado{background:var(--soft);border-radius:8px;padding:8px 12px}
 .blk.cambios ul{margin:4px 0 0;padding-left:18px;font-size:14px;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){details.encd>summary::before{transition:none}}
+
+/* ---- idioma y tema ---- */
+.prefs{display:flex;gap:6px;align-items:center}
+.pref-sel{width:auto;min-height:44px;padding:0 30px 0 10px;font-size:14px}
+.auth .prefs{justify-content:flex-end;margin:-6px 0 10px}

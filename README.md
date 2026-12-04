@@ -260,3 +260,10 @@ Criterios, descriptores, modelo de supervisión y preguntas: *Guía de la Monogr
 - **Imprimir bitácora**: documento con todos los encuentros del alumno (guardar como PDF desde la impresión).
 - **Historial de cambios**: si se edita un encuentro ya registrado, queda quién, cuándo y qué partes cambió (lo ven docente y coordinación; no el alumno). Marcar el formulario EE/RPF no cuenta como cambio.
 - En *Seguimiento* queda solo el último encuentro, con el botón para ver todos.
+
+## Idioma y tema (`i18n.js`, `en.js`, `supabase/etapa8.sql`)
+
+- **Idioma** (Español / English) y **tema** (Día / Noche / Automático): selectores en la pantalla de ingreso y en el encabezado. Cada persona elige; queda guardado en su navegador. El idioma inicial es español.
+- La página está escrita en español; en inglés, `i18n.js` reemplaza cada texto en pantalla con el diccionario de `en.js` (textos exactos y patrones con números o nombres). Lo que escribe cada persona no se traduce. Los nombres de asignaturas, los tipos de encuentro y los criterios de la base se traducen en `app.js`. Descargas e impresiones (informe, bitácora, planilla, calendario, texto del EE/RPF) también salen en el idioma elegido.
+- **Criterios en inglés**: cada criterio, banda y descriptor A–E tiene un campo opcional “versión en inglés” en el editor de criterios. Si está vacío, se muestra el español.
+- Para traducir un texto nuevo: agregarlo a `EN` (o un patrón a `PAT`) en `en.js`.
